@@ -48,6 +48,28 @@ export default function BusinessSupport() {
   return (
     <BusinessLayout activeSection="support">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
         .support-wrapper {
           width: 100%;
           max-width: none;
@@ -60,6 +82,7 @@ export default function BusinessSupport() {
           margin-bottom: 40px;
           padding-bottom: 32px;
           border-bottom: 1px solid var(--border);
+          animation: slideIn 0.3s ease;
         }
 
         .section-number {
@@ -91,9 +114,10 @@ export default function BusinessSupport() {
         /* Quick Help Grid */
         .quick-help-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+          grid-template-columns: repeat(3, 1fr);
           gap: 20px;
           margin-bottom: 48px;
+          max-width: 100%;
         }
 
         .quick-help-card {
@@ -101,14 +125,21 @@ export default function BusinessSupport() {
           border: 1px solid var(--border);
           border-radius: 12px;
           padding: 24px;
-          transition: all 180ms ease;
+          transition: all 200ms ease;
           cursor: pointer;
+          animation: fadeIn 0.4s ease;
+          animation-fill-mode: both;
         }
+
+        .quick-help-card:nth-child(1) { animation-delay: 0.05s; }
+        .quick-help-card:nth-child(2) { animation-delay: 0.1s; }
+        .quick-help-card:nth-child(3) { animation-delay: 0.15s; }
+        .quick-help-card:nth-child(4) { animation-delay: 0.2s; }
 
         .quick-help-card:hover {
           border-color: rgba(15, 23, 42, 0.16);
-          transform: translateY(-2px);
-          box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+          transform: translateY(-4px);
+          box-shadow: 0 8px 20px rgba(0,0,0,0.08);
         }
 
         .quick-help-icon {
@@ -140,61 +171,86 @@ export default function BusinessSupport() {
           color: var(--muted);
         }
 
+        .quick-help-link {
+          display: inline-block;
+          margin-top: 12px;
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--ink);
+          text-decoration: none;
+          transition: all 180ms ease;
+        }
+
+        .quick-help-link:hover {
+          color: #0ea5e9;
+          transform: translateX(4px);
+        }
+
         /* FAQ Section */
         .faq-section {
           width: 100%;
+          max-width: 100%;
         }
 
         .faq-category {
-          margin-bottom: 32px;
+          margin-bottom: 56px;
+          animation: fadeIn 0.5s ease;
+          animation-fill-mode: both;
         }
 
+        .faq-category:nth-child(1) { animation-delay: 0.3s; }
+        .faq-category:nth-child(2) { animation-delay: 0.4s; }
+        .faq-category:nth-child(3) { animation-delay: 0.5s; }
+        .faq-category:nth-child(4) { animation-delay: 0.6s; }
+
         .faq-category:last-child {
-          margin-bottom: 60px;
+          margin-bottom: 80px;
         }
 
         .faq-category-title {
-          font-size: 18px;
+          font-size: 20px;
           font-weight: 600;
           color: var(--ink);
-          margin-bottom: 16px;
-          padding-bottom: 12px;
-          border-bottom: 1px solid var(--border);
+          margin-bottom: 24px;
+          padding-left: 4px;
         }
 
         .faq-item {
-          margin-bottom: 8px;
+          margin-bottom: 12px;
         }
 
         .faq-question {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 14px 18px;
+          padding: 20px 24px;
           background: #ffffff;
           border: 1px solid var(--border);
-          border-radius: 10px;
+          border-radius: 12px;
           cursor: pointer;
           transition: all 180ms ease;
         }
 
         .faq-question:hover {
-          border-color: rgba(15, 23, 42, 0.12);
+          border-color: rgba(15, 23, 42, 0.16);
           background: rgba(14, 17, 22, 0.02);
+          transform: translateX(6px);
         }
 
         .faq-question-text {
-          font-size: 14px;
+          font-size: 15px;
           font-weight: 500;
           color: var(--ink);
           flex: 1;
+          line-height: 1.5;
         }
 
         .faq-icon {
           width: 20px;
           height: 20px;
-          transition: transform 180ms ease;
+          transition: transform 200ms ease;
           flex-shrink: 0;
+          margin-left: 16px;
         }
 
         .faq-icon.open {
@@ -202,18 +258,30 @@ export default function BusinessSupport() {
         }
 
         .faq-answer {
-          padding: 16px 18px;
+          padding: 24px 24px 20px;
           background: rgba(14, 17, 22, 0.02);
           border: 1px solid var(--border);
           border-top: none;
-          border-radius: 0 0 10px 10px;
-          margin-top: -6px;
+          border-radius: 0 0 12px 12px;
+          margin-top: -8px;
+          animation: fadeIn 200ms ease;
+        }
+
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(-4px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
 
         .faq-answer-text {
           font-size: 14px;
           color: var(--muted);
-          line-height: 1.6;
+          line-height: 1.7;
         }
 
         @media (max-width: 768px) {
@@ -231,7 +299,7 @@ export default function BusinessSupport() {
       <div className="support-wrapper">
         {/* Editorial Header */}
         <div className="editorial-header">
-          <span className="section-number">05</span>
+          <span className="section-number">07</span>
           <div className="header-content">
             <h1 className="section-title">Centro de Ayuda</h1>
             <p className="section-description">
@@ -245,49 +313,39 @@ export default function BusinessSupport() {
           <div className="quick-help-card">
             <div className="quick-help-icon">
               <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
               </svg>
             </div>
-            <h3 className="quick-help-title">Guías</h3>
-            <p className="quick-help-description">Tutoriales paso a paso</p>
+            <h3 className="quick-help-title">Teléfono</h3>
+            <p className="quick-help-description">+1 (809) 555-0100</p>
+            <a href="tel:+18095550100" className="quick-help-link">Llamar ahora</a>
+          </div>
+
+          <div className="quick-help-card">
+            <div className="quick-help-icon">
+              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                <polyline points="22,6 12,13 2,6"/>
+              </svg>
+            </div>
+            <h3 className="quick-help-title">Correo Electrónico</h3>
+            <p className="quick-help-description">support@wavy.do</p>
+            <a href="mailto:support@wavy.do" className="quick-help-link">Enviar email</a>
           </div>
 
           <div 
             className="quick-help-card"
-            onClick={() => window.open('/admin/support', '_blank')}
+            onClick={() => setLocation('/business/chat')}
+            style={{ cursor: 'pointer' }}
           >
             <div className="quick-help-icon">
               <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
             </div>
-            <h3 className="quick-help-title">Chat</h3>
-            <p className="quick-help-description">Habla con soporte</p>
-          </div>
-
-          <div className="quick-help-card">
-            <div className="quick-help-icon">
-              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-              </svg>
-            </div>
-            <h3 className="quick-help-title">FAQ</h3>
-            <p className="quick-help-description">Preguntas frecuentes</p>
-          </div>
-
-          <div className="quick-help-card">
-            <div className="quick-help-icon">
-              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                <polyline points="15 3 21 3 21 9"/>
-                <line x1="10" y1="14" x2="21" y2="3"/>
-              </svg>
-            </div>
-            <h3 className="quick-help-title">Video Tutoriales</h3>
-            <p className="quick-help-description">Aprende visualmente</p>
+            <h3 className="quick-help-title">Chat en Vivo</h3>
+            <p className="quick-help-description">Respuesta inmediata</p>
+            <span className="quick-help-link">Iniciar chat</span>
           </div>
         </div>
 

@@ -39,7 +39,7 @@ export default function BusinessSettings() {
   const { data: businessData, isLoading } = useQuery({
     queryKey: ['businessSettings'],
     queryFn: async () => {
-      const res = await fetch('/api/business/settings', { credentials: 'include' });
+      const res = await fetch('/api/merchant/settings', { credentials: 'include' });
       if (res.status === 401 || res.status === 403) {
         setLocation('/auth');
         throw new Error('Unauthorized');
@@ -69,7 +69,7 @@ export default function BusinessSettings() {
   // Update business settings mutation
   const updateBusinessMutation = useMutation({
     mutationFn: async (data: typeof businessForm) => {
-      const res = await fetch('/api/business/settings', {
+      const res = await fetch('/api/merchant/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -155,48 +155,101 @@ export default function BusinessSettings() {
   return (
     <BusinessLayout activeSection="settings">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
         .settings-container {
           width: 100%;
-          max-width: none;
+          max-width: 100%;
+          animation: fadeIn 0.4s ease;
         }
 
-        .page-header {
-          margin-bottom: 32px;
+        .editorial-header {
+          display: flex;
+          align-items: flex-start;
+          gap: 20px;
+          margin-bottom: 48px;
+          padding-bottom: 32px;
+          border-bottom: 1px solid var(--border);
+          animation: slideIn 0.3s ease;
         }
 
-        .page-title {
+        .section-number {
+          font-size: 14px;
+          font-weight: 600;
+          color: #cbd5e1;
+          min-width: 32px;
+          padding-top: 4px;
+        }
+
+        .header-content {
+          flex: 1;
+        }
+
+        .section-title {
           font-size: 32px;
-          font-weight: 700;
+          font-weight: 300;
           color: var(--ink);
-          margin-bottom: 4px;
+          margin-bottom: 8px;
+          letter-spacing: -0.5px;
         }
 
-        .page-subtitle {
+        .section-description {
           font-size: 15px;
           color: var(--muted);
+          line-height: 1.6;
         }
 
         .settings-section {
           background: #ffffff;
           border-radius: 16px;
           border: 1px solid var(--border);
-          padding: 32px;
-          margin-bottom: 24px;
+          padding: 40px;
+          margin-bottom: 32px;
+          animation: fadeIn 0.5s ease;
+          animation-fill-mode: both;
         }
 
-        .section-title {
+        .settings-section:nth-child(2) {
+          animation-delay: 0.1s;
+        }
+
+        .settings-section:nth-child(3) {
+          animation-delay: 0.2s;
+        }
+
+        .settings-section-title {
           font-size: 20px;
           font-weight: 600;
           color: var(--ink);
-          margin-bottom: 24px;
-          padding-bottom: 16px;
+          margin-bottom: 32px;
+          padding-bottom: 20px;
           border-bottom: 1px solid var(--border);
         }
 
         .form-grid {
           display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 20px;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 24px;
         }
 
         .form-group {
@@ -212,44 +265,56 @@ export default function BusinessSettings() {
           font-size: 14px;
           font-weight: 600;
           color: var(--ink);
-          margin-bottom: 8px;
+          margin-bottom: 10px;
         }
 
         .form-input,
         .form-select {
-          padding: 12px;
+          padding: 14px 16px;
           border: 1px solid var(--border);
-          border-radius: 8px;
+          border-radius: 10px;
           font-size: 14px;
           font-family: 'Inter', sans-serif;
-          transition: all 180ms ease;
+          transition: all 200ms ease;
+          background: #ffffff;
+        }
+
+        .form-input:hover,
+        .form-select:hover {
+          border-color: rgba(15, 23, 42, 0.16);
         }
 
         .form-input:focus,
         .form-select:focus {
           outline: none;
           border-color: var(--ink);
+          box-shadow: 0 0 0 3px rgba(14, 17, 22, 0.05);
         }
 
         .form-actions {
           display: flex;
           gap: 12px;
           justify-content: flex-end;
-          margin-top: 24px;
-          padding-top: 24px;
+          margin-top: 32px;
+          padding-top: 32px;
           border-top: 1px solid var(--border);
         }
 
         .btn {
-          padding: 12px 24px;
+          padding: 14px 28px;
           border-radius: 10px;
           font-size: 14px;
           font-weight: 600;
           cursor: pointer;
-          transition: all 180ms ease;
+          transition: all 200ms ease;
           border: 1px solid var(--border);
           background: #ffffff;
           color: var(--ink);
+        }
+
+        .btn:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
         }
 
         .btn-primary {
@@ -260,62 +325,71 @@ export default function BusinessSettings() {
 
         .btn-primary:hover {
           background: #1a1f28;
+          box-shadow: 0 4px 12px rgba(14, 17, 22, 0.2);
         }
 
         .btn:disabled {
           opacity: 0.5;
           cursor: not-allowed;
+          transform: none;
         }
 
         /* Image Upload Area */
         .logo-upload-area {
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 16px;
         }
 
         .logo-preview {
           display: flex;
           align-items: center;
-          gap: 16px;
-          padding: 16px;
+          gap: 20px;
+          padding: 24px;
           background: rgba(14, 17, 22, 0.02);
           border-radius: 12px;
           border: 1px solid var(--border);
+          transition: all 200ms ease;
+        }
+
+        .logo-preview:hover {
+          background: rgba(14, 17, 22, 0.03);
         }
 
         .logo-preview img {
-          width: 80px;
-          height: 80px;
+          width: 100px;
+          height: 100px;
           object-fit: cover;
-          border-radius: 8px;
+          border-radius: 10px;
+          border: 1px solid var(--border);
         }
 
         .logo-preview-actions {
           display: flex;
-          gap: 8px;
+          gap: 10px;
         }
 
         .logo-upload-button {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
-          padding: 12px 20px;
+          gap: 10px;
+          padding: 16px 24px;
           border: 2px dashed var(--border);
-          border-radius: 10px;
+          border-radius: 12px;
           background: rgba(14, 17, 22, 0.02);
           color: var(--muted);
           font-size: 14px;
           font-weight: 600;
           cursor: pointer;
-          transition: all 180ms ease;
+          transition: all 200ms ease;
         }
 
         .logo-upload-button:hover {
           border-color: var(--ink);
           background: rgba(14, 17, 22, 0.04);
           color: var(--ink);
+          transform: translateY(-2px);
         }
 
         .logo-upload-button svg {
@@ -326,27 +400,29 @@ export default function BusinessSettings() {
 
         /* Expandable Sections */
         .expandable-section {
-          margin-bottom: 12px;
+          margin-bottom: 16px;
         }
 
         .expandable-header {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 16px;
+          padding: 20px 24px;
           background: rgba(14, 17, 22, 0.02);
           border: 1px solid var(--border);
-          border-radius: 10px;
+          border-radius: 12px;
           cursor: pointer;
-          transition: all 180ms ease;
+          transition: all 200ms ease;
         }
 
         .expandable-header:hover {
           background: rgba(14, 17, 22, 0.04);
+          border-color: rgba(15, 23, 42, 0.16);
+          transform: translateX(4px);
         }
 
         .expandable-title {
-          font-size: 14px;
+          font-size: 15px;
           font-weight: 600;
           color: var(--ink);
         }
@@ -354,7 +430,7 @@ export default function BusinessSettings() {
         .expandable-icon {
           width: 20px;
           height: 20px;
-          transition: transform 180ms ease;
+          transition: transform 250ms ease;
         }
 
         .expandable-icon.open {
@@ -362,11 +438,12 @@ export default function BusinessSettings() {
         }
 
         .expandable-content {
-          padding: 20px;
+          padding: 28px 24px;
           border: 1px solid var(--border);
           border-top: none;
-          border-radius: 0 0 10px 10px;
+          border-radius: 0 0 12px 12px;
           background: #ffffff;
+          animation: fadeIn 0.3s ease;
         }
 
         /* Toggle Switch */
@@ -374,7 +451,7 @@ export default function BusinessSettings() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 16px 0;
+          padding: 20px 0;
         }
 
         .toggle-item:not(:last-child) {
@@ -386,71 +463,97 @@ export default function BusinessSettings() {
         }
 
         .toggle-label {
-          font-size: 14px;
+          font-size: 15px;
           font-weight: 600;
           color: var(--ink);
-          margin-bottom: 4px;
+          margin-bottom: 6px;
         }
 
         .toggle-description {
           font-size: 13px;
           color: var(--muted);
+          line-height: 1.6;
         }
 
         .toggle-switch {
           position: relative;
-          width: 48px;
-          height: 28px;
+          width: 52px;
+          height: 30px;
           background: #cbd5e1;
-          border-radius: 14px;
+          border-radius: 15px;
           cursor: pointer;
-          transition: background 200ms ease;
+          transition: background 250ms ease;
+        }
+
+        .toggle-switch:hover {
+          background: #b0bac9;
         }
 
         .toggle-switch.active {
           background: #3b82f6;
         }
 
+        .toggle-switch.active:hover {
+          background: #2563eb;
+        }
+
         .toggle-switch.danger.active {
           background: #ef4444;
+        }
+
+        .toggle-switch.danger.active:hover {
+          background: #dc2626;
         }
 
         .toggle-knob {
           position: absolute;
           top: 3px;
           left: 3px;
-          width: 22px;
-          height: 22px;
+          width: 24px;
+          height: 24px;
           background: #ffffff;
           border-radius: 50%;
-          transition: transform 200ms ease;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+          transition: transform 250ms ease;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.15);
         }
 
         .toggle-switch.active .toggle-knob {
-          transform: translateX(20px);
+          transform: translateX(22px);
         }
 
-        @media (max-width: 768px) {
+        @media (max-width: 1024px) {
           .form-grid {
             grid-template-columns: 1fr;
           }
 
+          .settings-section {
+            padding: 32px 24px;
+          }
+        }
+
+        @media (max-width: 768px) {
           .settings-container {
-            padding: 0 16px;
+            padding: 0;
+          }
+
+          .settings-section {
+            padding: 24px 20px;
           }
         }
       `}</style>
 
       <div className="settings-container">
-        <div className="page-header">
-          <h1 className="page-title">Configuración</h1>
-          <p className="page-subtitle">Gestiona la información y ajustes de tu negocio</p>
+        <div className="editorial-header">
+          <span className="section-number">08</span>
+          <div className="header-content">
+            <h1 className="section-title">Configuración</h1>
+            <p className="section-description">Gestiona la información y ajustes de tu negocio</p>
+          </div>
         </div>
 
         {/* Business Information */}
         <div className="settings-section">
-          <h2 className="section-title">Información del Negocio</h2>
+          <h2 className="settings-section-title">Información del Negocio</h2>
           
           {isLoading ? (
             <p style={{ color: 'var(--muted)' }}>Cargando configuración...</p>
@@ -612,7 +715,7 @@ export default function BusinessSettings() {
 
         {/* Account Settings */}
         <div className="settings-section">
-          <h2 className="section-title">Configuración de Cuenta</h2>
+          <h2 className="settings-section-title">Configuración de Cuenta</h2>
 
           {/* Cambiar Contraseña - Expandable */}
           <div className="expandable-section">

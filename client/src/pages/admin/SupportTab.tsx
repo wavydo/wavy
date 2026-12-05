@@ -569,51 +569,18 @@ export default function SupportTab() {
 
   return (
     <div className="admin-support" style={{ padding: '2rem', width: '100%', boxSizing: 'border-box' }}>
-      {/* Header */}
-      <div style={{ 
-        padding: '1.5rem', 
-        background: '#fff', 
-        borderRadius: '12px', 
-        marginBottom: '1.5rem',
-        border: '1px solid #e5e7eb',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-          <ChatCircle size={24} color="#6366f1" weight="duotone" />
-          <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '600', color: '#0e1116' }}>
-            Sistema de Soporte
-          </h3>
-        </div>
-        <p style={{ margin: 0, color: '#64748b', fontSize: '0.875rem' }}>
-          Gestiona consultas de soporte en tiempo real con WebSocket
-        </p>
-      </div>
-
       {/* Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', marginBottom: '1.5rem', width: '100%' }}>
         {[
-          { label: 'Activos', value: openChats.length, color: '#0ea5e9', icon: ChatCircle },
-          { label: 'Urgentes', value: urgentChats.length, color: '#ef4444', icon: Warning },
-          { label: 'Resueltos Hoy', value: closedToday.length, color: '#10b981', icon: CheckCircle },
-          { label: 'Total', value: chats.length, color: '#8b5cf6', icon: Clock },
+          { label: 'Activos', value: openChats.length },
+          { label: 'Urgentes', value: urgentChats.length },
+          { label: 'Resueltos Hoy', value: closedToday.length },
+          { label: 'Total', value: chats.length },
         ].map((stat, i) => {
-          const IconComp = stat.icon;
           return (
             <div key={i} style={{ padding: '1.25rem', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                <div style={{ 
-                  width: '40px', 
-                  height: '40px', 
-                  borderRadius: '10px', 
-                  background: `${stat.color}15`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  <IconComp size={20} color={stat.color} weight="duotone" />
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: '700', color: stat.color }}>
-                  {stat.value}
-                </div>
+              <div style={{ fontSize: '1.75rem', fontWeight: '700', color: '#1a1a1a', marginBottom: '8px' }}>
+                {stat.value}
               </div>
               <div style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: '500' }}>
                 {stat.label}
@@ -633,16 +600,21 @@ export default function SupportTab() {
           <button 
             key={f.value}
             onClick={() => setFilter(f.value as any)}
+            className={filter === f.value ? 'active-filter-btn' : ''}
             style={{
-              padding: '0.625rem 1.25rem',
+              padding: '0.75rem 2rem',
               borderRadius: '8px',
-              border: filter === f.value ? '2px solid #6366f1' : '1px solid #e5e7eb',
-              background: filter === f.value ? '#ede9fe' : '#ffffff',
-              color: filter === f.value ? '#6366f1' : '#64748b',
+              border: filter === f.value ? '2px solid #1a1a1a' : '1px solid #e5e7eb',
+              background: filter === f.value ? '#1a1a1a' : '#ffffff',
+              color: filter === f.value ? '#ffffff' : '#64748b',
               fontSize: '0.875rem',
               fontWeight: '600',
               cursor: 'pointer',
               transition: 'all 0.2s',
+              minWidth: '140px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             {f.label} ({f.count})
@@ -653,7 +625,7 @@ export default function SupportTab() {
       {/* Chats List */}
       {isLoading ? (
         <div style={{ textAlign: 'center', padding: '4rem', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
-          <CircleNotch size={32} color="#6366f1" weight="bold" className="spin" />
+          <CircleNotch size={32} color="#1a1a1a" weight="bold" className="spin" />
           <div style={{ color: '#64748b', fontSize: '0.875rem', marginTop: '12px' }}>Cargando chats...</div>
         </div>
       ) : chats.length === 0 ? (
@@ -685,11 +657,11 @@ export default function SupportTab() {
               onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
-                <div style={{
+                <div className="support-avatar" style={{
                   width: '48px',
                   height: '48px',
                   borderRadius: '12px',
-                  background: '#6366f1',
+                  background: '#1a1a1a',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -768,11 +740,11 @@ export default function SupportTab() {
             {/* Header */}
             <div className="tapp-support-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{
+                <div className="support-avatar" style={{
                   width: '48px',
                   height: '48px',
                   borderRadius: '12px',
-                  background: '#6366f1',
+                  background: '#1a1a1a',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

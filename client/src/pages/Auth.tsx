@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef } from 'react';
+import { useState, useLayoutEffect, useRef, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useMutation } from '@tanstack/react-query';
 import gsap from 'gsap';
@@ -12,6 +12,7 @@ export default function Auth() {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
   
   const [loginData, setLoginData] = useState({
     email: '',
@@ -22,25 +23,75 @@ export default function Auth() {
   const [signupData, setSignupData] = useState({
     fullName: '',
     email: '',
-    password: '',
-    phone: ''
+    password: ''
   });
 
-  useLayoutEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.fromTo('.auth-logo',
-        { scale: 0.9, opacity: 0 },
-        { scale: 1, opacity: 1, duration: 1, ease: 'power2.out' }
-      );
+  // Check if user is already logged in
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const response = await fetch('/api/dashboard/user-data', {
+          credentials: 'include',
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          
+          console.log('Auth check - user data:', data.user);
+          
+          // User is logged in, redirect based on state
+          const userState = data.user.userState || data.user.user_state;
+          const accountType = data.user.accountType || data.user.account_type;
+          
+          if (userState === 'pending') {
+            setLocation('/onboarding');
+          } else if (userState === 'standby') {
+            setLocation('/application-pending');
+          } else if (userState === 'business') {
+            setLocation('/business/overview');
+          } else if (userState === 'person') {
+            setLocation('/dashboard/user');
+          } else {
+            setLocation('/dashboard/user');
+          }
+        } else {
+          // Not logged in, stay on auth page
+          setCheckingAuth(false);
+        }
+      } catch (error) {
+        console.error('Error checking auth:', error);
+        setCheckingAuth(false);
+      }
+    };
 
-      gsap.fromTo('.auth-form',
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.8, delay: 0.3, ease: 'power3.out' }
-      );
+    checkAuth();
+  }, [setLocation]);
+
+  useLayoutEffect(() => {
+    // Solo animar si no estamos checando autenticación
+    if (checkingAuth) return;
+
+    const ctx = gsap.context(() => {
+      const logoEl = document.querySelector('.auth-logo');
+      const formEl = document.querySelector('.auth-form');
+
+      if (logoEl) {
+        gsap.fromTo(logoEl,
+          { scale: 0.9, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 1, ease: 'power2.out' }
+        );
+      }
+
+      if (formEl) {
+        gsap.fromTo(formEl,
+          { y: 30, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.8, delay: 0.3, ease: 'power3.out' }
+        );
+      }
     }, rootRef);
 
     return () => ctx.revert();
-  }, [mode]);
+  }, [mode, checkingAuth]);
 
   const loginMutation = useMutation({
     mutationFn: async (credentials: typeof loginData) => {
@@ -52,14 +103,32 @@ export default function Auth() {
       });
       
       if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Login failed');
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'El usuario o contraseña son incorrectos');
       }
       
       return res.json();
     },
     onSuccess: (data) => {
+      // Check user state first for users
       if (data.userType === 'user') {
+        // If user needs onboarding
+        if (data.user.user_state === 'pending' || data.user.userState === 'pending') {
+          setLocation('/onboarding');
+          return;
+        }
+        // If business application is pending
+        if (data.user.user_state === 'standby' || data.user.userState === 'standby') {
+          setLocation('/application-pending');
+          return;
+        }
+        // If approved business
+        if ((data.user.user_state === 'business' || data.user.userState === 'business') && 
+            (data.user.account_type === 'establishment' || data.user.accountType === 'establishment')) {
+          setLocation('/dashboard/business');
+          return;
+        }
+        // Regular user
         setLocation('/dashboard/user');
       } else if (data.userType === 'establishment') {
         setLocation('/business/overview');
@@ -88,7 +157,8 @@ export default function Auth() {
       return res.json();
     },
     onSuccess: () => {
-      setLocation('/dashboard/user');
+      // Redirect to onboarding for new users
+      setLocation('/onboarding');
     },
     onError: (error: Error) => {
       setError(error.message);
@@ -139,6 +209,19 @@ export default function Auth() {
 
   return (
     <div ref={rootRef} style={{ fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif', minHeight: '100vh', background: 'white', display: 'flex' }}>
+      {checkingAuth ? (
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+          <div style={{
+            width: 48,
+            height: 48,
+            border: '4px solid #f0f0f0',
+            borderTopColor: '#16141f',
+            borderRadius: '50%',
+            animation: 'spin 0.8s linear infinite'
+          }} />
+        </div>
+      ) : (
+        <>
       <style>{`
         @font-face {
           font-family: 'Modulus';
@@ -548,20 +631,6 @@ export default function Auth() {
 
                 <div>
                   <label style={{ display: 'block', fontSize: 14, fontWeight: 600, marginBottom: 8, color: '#16141f' }}>
-                    Phone number
-                  </label>
-                  <input
-                    type="tel"
-                    className="auth-input"
-                    value={signupData.phone}
-                    onChange={(e) => setSignupData({ ...signupData, phone: e.target.value })}
-                    placeholder="+1 (555) 000-0000"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 14, fontWeight: 600, marginBottom: 8, color: '#16141f' }}>
                     Password
                   </label>
                   <input
@@ -768,6 +837,8 @@ export default function Auth() {
             )}
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

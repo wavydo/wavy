@@ -5,18 +5,24 @@ import BusinessLayout from '../../components/business/BusinessLayout';
 export default function BusinessOverview() {
   const [, setLocation] = useLocation();
   
-  const { data: stats, isLoading } = useQuery({
-    queryKey: ['businessStats'],
+  const { data: dashboard, isLoading } = useQuery({
+    queryKey: ['merchantDashboard'],
     queryFn: async () => {
-      const res = await fetch('/api/business/stats', { credentials: 'include' });
+      const res = await fetch('/api/merchant/dashboard', { credentials: 'include' });
       if (res.status === 401 || res.status === 403) {
         setLocation('/auth');
         throw new Error('Unauthorized');
       }
       if (!res.ok) throw new Error('Failed to fetch stats');
       return res.json();
-    }
+    },
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 60000, // Cache for 1 minute
   });
+
+  const stats = dashboard?.stats;
+  const establishment = dashboard?.establishment;
 
   // Get current time greeting
   const getGreeting = () => {
@@ -29,9 +35,33 @@ export default function BusinessOverview() {
   return (
     <BusinessLayout activeSection="overview">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
         /* ===== FULL WIDTH WRAPPER ===== */
         .business-overview-wrapper {
           width: 100%;
+          animation: fadeIn 0.4s ease;
+        }
           max-width: none;
         }
 
@@ -39,6 +69,7 @@ export default function BusinessOverview() {
         .hero-section {
           padding: 44px 0 36px;
           width: 100%;
+          animation: slideIn 0.3s ease;
         }
 
         .time-indicator {
@@ -91,8 +122,16 @@ export default function BusinessOverview() {
           font-weight: 100;
           color: #0f172a;
           letter-spacing: -2px;
-          margin-bottom: 16px;
+          margin-bottom: 8px;
           font-variant-numeric: tabular-nums;
+        }
+
+        .revenue-sublabel {
+          font-size: 12px;
+          color: #64748b;
+          margin-bottom: 16px;
+          line-height: 1.6;
+          max-width: 500px;
         }
 
         .revenue-change {
@@ -133,7 +172,7 @@ export default function BusinessOverview() {
         }
 
         .stat-card-minimal {
-          background: #ffffff;
+          background: #f8f9fa;
           padding: 28px 24px;
           border-radius: 12px;
           border: 1px solid rgba(15, 23, 42, 0.06);
@@ -143,6 +182,7 @@ export default function BusinessOverview() {
         .stat-card-minimal:hover {
           border-color: rgba(15, 23, 42, 0.12);
           transform: translateY(-2px);
+          background: #f1f3f5;
         }
 
         .stat-label-minimal {
@@ -201,7 +241,7 @@ export default function BusinessOverview() {
         }
 
         .action-card {
-          background: #ffffff;
+          background: #f8f9fa;
           border: 1px solid rgba(15, 23, 42, 0.06);
           border-radius: 12px;
           padding: 24px;
@@ -215,7 +255,7 @@ export default function BusinessOverview() {
         .action-card:hover {
           border-color: rgba(15, 23, 42, 0.12);
           transform: translateY(-2px);
-          background: #fafbfc;
+          background: #f1f3f5;
         }
 
         .action-icon {
@@ -294,13 +334,21 @@ export default function BusinessOverview() {
         <h1 className="hero-greeting">{getGreeting()}</h1>
 
         <div className="revenue-display">
-          <div className="revenue-label">Monthly Revenue</div>
+          <div className="revenue-label">Monthly Customer Flow</div>
           {isLoading ? (
             <div className="loading-skeleton" style={{ width: '280px', height: '72px' }}></div>
           ) : (
-            <div className="revenue-amount">
-              RD${(stats?.monthlyRevenue || 0).toLocaleString()}
-            </div>
+            <>
+              <div className="revenue-amount">
+                {((stats?.campaignReach || 0) + 
+                  (stats?.eventSaves || 0) + 
+                  (stats?.perkUsage || 0) + 
+                  (stats?.proximityVisits || 0)).toLocaleString()}
+              </div>
+              <div className="revenue-sublabel">
+                People reached through campaigns, event saves, perk usage, and proximity visits
+              </div>
+            </>
           )}
           <div className="revenue-change">
             <div className="change-indicator">
@@ -316,43 +364,43 @@ export default function BusinessOverview() {
       {/* Stats Grid */}
       <div className="stats-grid-minimal">
         <div className="stat-card-minimal">
-          <div className="stat-label-minimal">Transactions</div>
+          <div className="stat-label-minimal">Campaign Reach</div>
           {isLoading ? (
             <div className="loading-skeleton" style={{ width: '120px', height: '42px', marginBottom: '8px' }}></div>
           ) : (
-            <div className="stat-value-minimal">{(stats?.monthlyTransactions || 0).toLocaleString()}</div>
+            <div className="stat-value-minimal">{(stats?.campaignReach || 0).toLocaleString()}</div>
           )}
-          <div className="stat-sublabel">This month</div>
+          <div className="stat-sublabel">People reached via campaigns</div>
         </div>
 
         <div className="stat-card-minimal">
-          <div className="stat-label-minimal">New Customers</div>
+          <div className="stat-label-minimal">Event Engagement</div>
           {isLoading ? (
             <div className="loading-skeleton" style={{ width: '100px', height: '42px', marginBottom: '8px' }}></div>
           ) : (
-            <div className="stat-value-minimal">{(stats?.monthlyCustomers || 0).toLocaleString()}</div>
+            <div className="stat-value-minimal">{(stats?.eventSaves || 0).toLocaleString()}</div>
           )}
-          <div className="stat-sublabel">This month</div>
+          <div className="stat-sublabel">Events saved by customers</div>
         </div>
 
         <div className="stat-card-minimal">
-          <div className="stat-label-minimal">Total Customers</div>
+          <div className="stat-label-minimal">Perk Usage</div>
           {isLoading ? (
             <div className="loading-skeleton" style={{ width: '100px', height: '42px', marginBottom: '8px' }}></div>
           ) : (
-            <div className="stat-value-minimal">{(stats?.totalCustomers || 0).toLocaleString()}</div>
+            <div className="stat-value-minimal">{(stats?.perkUsage || 0).toLocaleString()}</div>
           )}
-          <div className="stat-sublabel">All time</div>
+          <div className="stat-sublabel">Perks used this month</div>
         </div>
 
         <div className="stat-card-minimal">
-          <div className="stat-label-minimal">Active Perks</div>
+          <div className="stat-label-minimal">Proximity Visits</div>
           {isLoading ? (
             <div className="loading-skeleton" style={{ width: '80px', height: '42px', marginBottom: '8px' }}></div>
           ) : (
-            <div className="stat-value-minimal">{stats?.activePerks || 0}</div>
+            <div className="stat-value-minimal">{stats?.proximityVisits || 0}</div>
           )}
-          <div className="stat-sublabel">Currently live</div>
+          <div className="stat-sublabel">BLE beacon detections</div>
         </div>
       </div>
 

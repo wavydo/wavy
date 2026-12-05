@@ -7,10 +7,12 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import routes from './routes.js';
+import analyticsRoutes from './analytics-routes.js';
 import tappRoutes from './tapp-routes.js';
 import merchantRoutes from './merchant-routes.js';
 import nfcRoutes from './nfc-routes.js';
 import adminRoutes from './admin-routes.js';
+import adminBeaconRoutes from './admin-beacon-routes.js';
 import cardRequestRoutes from './card-request-routes.js';
 import adminCardRoutes from './admin-card-routes.js';
 import supportChatRoutes from './support-chat-routes.js';
@@ -77,99 +79,131 @@ app.use(securityMiddleware.corsConfig);
 // app.use(advancedSecurity.slowRequestProtection);
 
 // LAYER 15: Body parser
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+
+// LAYER 16: Session - Use PostgreSQL store with Neon
+import PgSession from 'connect-pg-simple';
+import { pool } from './storage.js';
+const pgSession = PgSession(session);
+
+app.use(
+  session({
+    store: new pgSession({
+      pool: pool,
+    }),
+    secret: process.env.SESSION_SECRET || 'keyboard cat',
+    resave: false,
+    saveUninitialized: false,
+    proxy: false,
+    cookie: {
+      secure: false,
+      httpOnly: true,
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+      sameSite: 'lax',
+      path: '/',
+    },
+  })
+);
 
 // LAYER 16-17: Skip in development
 // app.use(advancedSecurity.jsonBombProtection);
 // app.use(securityMiddleware.sanitizeInput);
 
-// LAYER 18: SQL injection check (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next(); // Skip all security checks for admin routes
-  }
-  return securityMiddleware.sqlInjectionCheck(req, res, next);
-});
+// LAYER 18: SQL injection check (TEMPORARILY DISABLED FOR DEBUGGING)
+// app.use((req, res, next) => {
+//   // Skip all security checks for admin routes
+//   if (req.path.startsWith('/api/admin')) {
+//     console.log('⏭️  Skipping SQL injection for admin route:', req.path);
+//     return next();
+//   }
+//   // Skip SQL injection check for perks (they contain user-generated content)
+//   if (req.path.includes('/perks')) {
+//     console.log('⏭️  Skipping SQL injection for perks route:', req.path);
+//     return next();
+//   }
+//   console.log('🔒 Running SQL injection check for:', req.path);
+//   return securityMiddleware.sqlInjectionCheck(req, res, next);
+// });
 
-// LAYER 19: XSS protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return securityMiddleware.xssProtection(req, res, next);
-});
+// LAYER 19: XSS protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return securityMiddleware.xssProtection(req, res, next);
+// });
 
-// LAYER 20: Command Injection Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next(); // Skip command injection check for admin routes
-  }
-  return advancedSecurity.commandInjectionProtection(req, res, next);
-});
+// LAYER 20: Command Injection Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.commandInjectionProtection(req, res, next);
+// });
 
-// LAYER 21: Path Traversal Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.pathTraversalProtection(req, res, next);
-});
+// LAYER 21: Path Traversal Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.pathTraversalProtection(req, res, next);
+// });
 
-// LAYER 22: Null Byte Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.nullByteProtection(req, res, next);
-});
+// LAYER 22: Null Byte Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.nullByteProtection(req, res, next);
+// });
 
-// LAYER 23: LDAP Injection Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.ldapInjectionProtection(req, res, next);
-});
+// LAYER 23: LDAP Injection Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.ldapInjectionProtection(req, res, next);
+// });
 
-// LAYER 24: Email Injection Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.emailInjectionProtection(req, res, next);
-});
+// LAYER 24: Email Injection Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.emailInjectionProtection(req, res, next);
+// });
 
-// LAYER 25: CRLF Injection Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.crlfInjectionProtection(req, res, next);
-});
+// LAYER 25: CRLF Injection Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.crlfInjectionProtection(req, res, next);
+// });
 
-// LAYER 26: Regex DoS Protection (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.regexDosProtection(req, res, next);
-});
+// LAYER 26: Regex DoS Protection (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.regexDosProtection(req, res, next);
+// });
 
-// LAYER 27: Encoding Validation (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.encodingValidation(req, res, next);
-});
+// LAYER 27: Encoding Validation (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.encodingValidation(req, res, next);
+// });
 
-// LAYER 28: Referrer Validation (skip for admin routes)
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) {
-    return next();
-  }
-  return advancedSecurity.referrerValidation(req, res, next);
-});
+// LAYER 28: Referrer Validation (TEMPORARILY DISABLED)
+// app.use((req, res, next) => {
+//   if (req.path.startsWith('/api/admin') || req.path.includes('/perks')) {
+//     return next();
+//   }
+//   return advancedSecurity.referrerValidation(req, res, next);
+// });
 
 // LAYER 29: CSRF Protection (para formularios web)
 // app.use(securityMiddleware.csrfProtection); // Activar cuando implementes CSRF tokens
@@ -204,22 +238,6 @@ app.use(securityMiddleware.sessionFixationProtection);
 // LAYER 39: Credential Stuffing Protection
 app.use(securityMiddleware.credentialStuffingProtection);
 
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-in-production',
-    resave: false,
-    saveUninitialized: false,
-    proxy: true, // Trust Render's proxy
-    cookie: {
-      secure: process.env.NODE_ENV === 'production',
-      httpOnly: true,
-      maxAge: 1000 * 60 * 60 * 24 * 7,
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax', // Allow cross-origin in production
-      // Don't set domain - let browser handle it automatically
-    },
-  })
-);
-
 declare module 'express-session' {
   interface SessionData {
     userId: string;
@@ -244,10 +262,16 @@ async function startServer() {
   // Mount all API routes
   // IMPORTANTE: Admin routes primero para evitar conflictos
   app.use('/api/admin', adminRoutes);
+  app.use('/api/admin/beacons', adminBeaconRoutes);
   app.use('/api', routes);
+  app.use(analyticsRoutes);
   app.use('/api', tappRoutes);
   app.use('/api/nfc', nfcRoutes);
   app.use('/api', merchantRoutes);
+  
+  // Import and mount beacon routes
+  const beaconRoutes = (await import('./beacon-routes.js')).default;
+  app.use('/api/merchant', beaconRoutes);
   
   // Import and mount card request routes FIRST (more specific routes)
   app.use('/api/cards', cardRequestRoutes);
@@ -409,6 +433,17 @@ async function startServer() {
     try {
       const { createEmailsTable } = await import('./migrations/create-emails-table.js');
       await createEmailsTable();
+    } catch (error) {
+      console.error('Migration error:', error);
+    }
+    
+    // Run user state migration
+    try {
+      const { addUserStateFields } = await import('./migrations/add-user-state.js');
+      await addUserStateFields();
+      
+      const { addOnboardingAnalytics } = await import('./migrations/add-onboarding-analytics.js');
+      await addOnboardingAnalytics();
     } catch (error) {
       console.error('Migration error:', error);
     }

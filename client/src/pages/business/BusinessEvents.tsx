@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import BusinessLayout from '../../components/business/BusinessLayout';
+import ArrowFillButton from '../../components/ui/ArrowFillButton';
 
 export default function BusinessEvents() {
   const [activeFilter, setActiveFilter] = useState('all');
@@ -18,20 +19,23 @@ export default function BusinessEvents() {
     ticketPrice: '',
     image: ''
   });
-  const [imageInputType, setImageInputType] = useState<'url' | 'upload'>('url');
+  const [isDragging, setIsDragging] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Fetch real events from database
   const { data: eventsData, isLoading, error } = useQuery({
     queryKey: ['businessEvents'],
     queryFn: async () => {
-      const res = await fetch('/api/business/events', { credentials: 'include' });
+      const res = await fetch('/api/merchant/events', { credentials: 'include' });
       if (res.status === 401 || res.status === 403) {
         setLocation('/auth');
         throw new Error('Unauthorized');
       }
       if (!res.ok) throw new Error('Failed to fetch events');
       return res.json();
-    }
+    },
+    refetchOnWindowFocus: false,
+    staleTime: 60000,
   });
 
   const allEvents = eventsData?.events || [];
@@ -50,7 +54,7 @@ export default function BusinessEvents() {
         image: data.image || undefined
       };
       
-      const res = await fetch('/api/business/events', {
+      const res = await fetch('/api/merchant/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -83,7 +87,17 @@ export default function BusinessEvents() {
       });
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message}`);
+      let userMessage = 'Ocurrió un error al crear el evento. Por favor intenta de nuevo.';
+      
+      if (error.message.includes('Unauthorized')) {
+        userMessage = 'Tu sesión ha expirado. Por favor inicia sesión de nuevo.';
+      } else if (error.message.includes('Missing required fields')) {
+        userMessage = 'Faltan campos requeridos. Por favor completa todos los campos marcados con *.';
+      } else if (error.message.includes('pattern')) {
+        userMessage = 'Algunos datos no tienen el formato correcto. Revisa la fecha y el precio.';
+      }
+      
+      alert(userMessage);
     }
   });
 
@@ -105,7 +119,7 @@ export default function BusinessEvents() {
         eventData.ticketPrice = String(data.ticketPrice);
       }
       
-      const res = await fetch(`/api/business/events/${id}`, {
+      const res = await fetch(`/api/merchant/events/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -130,7 +144,17 @@ export default function BusinessEvents() {
       resetForm();
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message}`);
+      let userMessage = 'Ocurrió un error al actualizar el evento. Por favor intenta de nuevo.';
+      
+      if (error.message.includes('Unauthorized')) {
+        userMessage = 'Tu sesión ha expirado. Por favor inicia sesión de nuevo.';
+      } else if (error.message.includes('Missing required fields')) {
+        userMessage = 'Faltan campos requeridos. Por favor completa todos los campos marcados con *.';
+      } else if (error.message.includes('pattern')) {
+        userMessage = 'Algunos datos no tienen el formato correcto. Revisa la fecha y el precio.';
+      }
+      
+      alert(userMessage);
     }
   });
 
@@ -163,6 +187,49 @@ export default function BusinessEvents() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Limpiar errores previos
+    const newErrors: Record<string, string> = {};
+    
+    if (!formData.title.trim()) {
+      newErrors['title'] = 'El título es obligatorio';
+    } else if (formData.title.length < 3) {
+      newErrors['title'] = 'Mínimo 3 caracteres';
+    }
+    
+    if (!formData.eventDate) {
+      newErrors['eventDate'] = 'La fecha es obligatoria';
+    } else {
+      const dateObj = new Date(formData.eventDate);
+      if (isNaN(dateObj.getTime())) {
+        newErrors['eventDate'] = 'Fecha no válida';
+      }
+    }
+    
+    if (!formData.description.trim()) {
+      newErrors['description'] = 'La descripción es obligatoria';
+    }
+    
+    if (formData.capacity && formData.capacity.trim()) {
+      const capNum = parseInt(formData.capacity);
+      if (isNaN(capNum) || capNum < 1) {
+        newErrors['capacity'] = 'Debe ser un número mayor a 0';
+      }
+    }
+    
+    if (formData.ticketPrice && formData.ticketPrice.trim()) {
+      const priceNum = parseFloat(formData.ticketPrice);
+      if (isNaN(priceNum) || priceNum < 0) {
+        newErrors['ticketPrice'] = 'Número válido requerido';
+      }
+    }
+    
+    setFieldErrors(newErrors);
+    
+    if (Object.keys(newErrors).length > 0) {
+      return;
+    }
+    
     if (editingEvent) {
       updateMutation.mutate({ id: editingEvent.id, data: formData });
     } else {
@@ -179,6 +246,33 @@ export default function BusinessEvents() {
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFormData({...formData, image: reader.result as string});
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setFormData({...formData, image: ''});
   };
   
   // Filter events based on status
@@ -200,7 +294,7 @@ export default function BusinessEvents() {
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/business/events/${id}`, {
+      const res = await fetch(`/api/merchant/events/${id}`, {
         method: 'DELETE',
         credentials: 'include'
       });
@@ -229,6 +323,284 @@ export default function BusinessEvents() {
   return (
     <BusinessLayout activeSection="events">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: rgba(0, 0, 0, 0.5);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 1000;
+          padding: 20px;
+          overflow-y: auto;
+        }
+
+        .modal-content {
+          background: #ffffff;
+          padding: 40px;
+          border-radius: 16px;
+          max-width: 900px;
+          width: 100%;
+          max-height: 90vh;
+          overflow-y: auto;
+        }
+
+        .modal-header {
+          margin-bottom: 32px;
+        }
+
+        .modal-title {
+          font-size: 24px;
+          font-weight: 700;
+          color: var(--ink);
+          margin: 0;
+        }
+
+        .form-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 20px;
+          margin-bottom: 20px;
+        }
+
+        .form-field {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .form-field.full-width {
+          grid-column: 1 / -1;
+        }
+
+        .form-field label {
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--ink);
+          margin-bottom: 8px;
+        }
+
+        .form-field input,
+        .form-field textarea,
+        .form-field select {
+          width: 100%;
+          padding: 12px 16px;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          font-size: 13px;
+          font-family: inherit;
+          color: var(--ink);
+          background: #ffffff;
+          transition: all 180ms ease;
+        }
+
+        .form-field input:hover,
+        .form-field textarea:hover,
+        .form-field select:hover {
+          border-color: #cbd5e1;
+        }
+
+        .form-field input:focus,
+        .form-field textarea:focus,
+        .form-field select:focus {
+          outline: none;
+          border-color: var(--ink);
+          box-shadow: 0 0 0 3px rgba(14, 17, 22, 0.08);
+        }
+
+        .form-field.error input,
+        .form-field.error textarea,
+        .form-field.error select {
+          border-color: #dc2626;
+        }
+
+        .form-field.error input:focus,
+        .form-field.error textarea:focus,
+        .form-field.error select:focus {
+          border-color: #dc2626;
+          box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+        }
+
+        .field-error {
+          font-size: 12px;
+          color: #dc2626;
+          margin-top: 4px;
+          font-weight: 500;
+        }
+
+        .form-field textarea {
+          resize: vertical;
+          min-height: 100px;
+        }
+
+        .form-field select {
+          appearance: none;
+          background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%230e1116' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-position: right 16px center;
+          padding-right: 40px;
+        }
+
+        .form-field small {
+          font-size: 12px;
+          color: var(--muted);
+          margin-top: 6px;
+        }
+
+        .upload-zone {
+          border: 2px dashed #e2e8f0;
+          border-radius: 12px;
+          padding: 32px;
+          text-align: center;
+          cursor: pointer;
+          transition: all 200ms ease;
+          background: #f8f9fa;
+        }
+
+        .upload-zone:hover {
+          border-color: #cbd5e1;
+          background: #f1f3f5;
+        }
+
+        .upload-zone.drag-over {
+          border-color: var(--ink);
+          background: rgba(14, 17, 22, 0.04);
+        }
+
+        .upload-zone svg {
+          width: 48px;
+          height: 48px;
+          margin: 0 auto 16px;
+          stroke: #cbd5e1;
+        }
+
+        .upload-zone p {
+          font-size: 13px;
+          color: var(--muted);
+          margin: 0;
+        }
+
+        .upload-zone strong {
+          color: var(--ink);
+          font-weight: 600;
+        }
+
+        .image-preview {
+          position: relative;
+          border-radius: 12px;
+          overflow: hidden;
+          border: 1px solid #e2e8f0;
+        }
+
+        .image-preview img {
+          width: 100%;
+          height: 200px;
+          object-fit: cover;
+        }
+
+        .image-preview-actions {
+          position: absolute;
+          top: 12px;
+          right: 12px;
+          display: flex;
+          gap: 8px;
+        }
+
+        .image-preview-btn {
+          width: 36px;
+          height: 36px;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.95);
+          border: none;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 180ms ease;
+          backdrop-filter: blur(8px);
+        }
+
+        .image-preview-btn:hover {
+          background: #ffffff;
+          transform: scale(1.05);
+        }
+
+        .image-preview-btn svg {
+          width: 18px;
+          height: 18px;
+          stroke: var(--ink);
+        }
+
+        .modal-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 20px;
+          margin-top: 32px;
+          padding-top: 24px;
+          border-top: 1px solid #e2e8f0;
+        }
+
+        .modal-btn {
+          padding: 12px 24px;
+          border-radius: 10px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 180ms ease;
+          border: 1px solid #e2e8f0;
+          background: #ffffff;
+          color: var(--ink);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .modal-btn:hover {
+          background: #f8f9fa;
+          border-color: #cbd5e1;
+        }
+
+        .modal-btn-primary {
+          background: var(--ink);
+          color: #ffffff;
+          border-color: var(--ink);
+          min-width: 160px;
+        }
+
+        .modal-btn-primary:hover {
+          background: #1a1f28;
+        }
+
+        .modal-btn-primary:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
         .editorial-header {
             display: flex;
             align-items: flex-start;
@@ -236,10 +608,20 @@ export default function BusinessEvents() {
             margin-bottom: 40px;
             padding-bottom: 32px;
             border-bottom: 1px solid var(--border);
+            animation: slideIn 0.3s ease;
+        }
+        
+        .editorial-header .header-content {
+            flex: 1;
+        }
+        
+        .editorial-header > button {
+            margin-top: 8px;
+            margin-right: 20px;
         }
 
         .section-number {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
             color: #cbd5e1;
             min-width: 32px;
@@ -275,7 +657,7 @@ export default function BusinessEvents() {
             gap: 8px;
             padding: 12px 20px;
             border-radius: 12px;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
             cursor: pointer;
             transition: all 180ms ease;
@@ -312,6 +694,9 @@ export default function BusinessEvents() {
             margin-bottom: 24px;
             padding-bottom: 16px;
             border-bottom: 1px solid var(--border);
+            animation: fadeIn 0.4s ease;
+            animation-delay: 0.1s;
+            animation-fill-mode: both;
         }
 
         .filter-tab {
@@ -340,6 +725,9 @@ export default function BusinessEvents() {
             display: grid;
             gap: 20px;
             width: 100%;
+            animation: fadeIn 0.5s ease;
+            animation-delay: 0.3s;
+            animation-fill-mode: both;
         }
 
         .event-card {
@@ -347,12 +735,21 @@ export default function BusinessEvents() {
             border-radius: 16px;
             border: 1px solid var(--border);
             overflow: hidden;
-            transition: all 180ms ease;
+            transition: all 200ms ease;
+            animation: fadeIn 0.4s ease;
+            animation-fill-mode: both;
         }
+
+        .event-card:nth-child(1) { animation-delay: 0.05s; }
+        .event-card:nth-child(2) { animation-delay: 0.1s; }
+        .event-card:nth-child(3) { animation-delay: 0.15s; }
+        .event-card:nth-child(4) { animation-delay: 0.2s; }
+        .event-card:nth-child(5) { animation-delay: 0.25s; }
 
         .event-card:hover {
             border-color: rgba(15, 23, 42, 0.16);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+            transform: translateY(-2px);
         }
 
         .event-content {
@@ -436,7 +833,7 @@ export default function BusinessEvents() {
         }
 
         .event-description {
-            font-size: 14px;
+            font-size: 13px;
             color: var(--muted);
             line-height: 1.5;
         }
@@ -548,16 +945,10 @@ export default function BusinessEvents() {
           <h1 className="section-title">Events</h1>
           <p className="section-description">Create and manage events, experiences, and ticketing</p>
         </div>
-      </div>
-
-      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'flex-start' }}>
-        <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-            <line x1="12" y1="5" x2="12" y2="19"/>
-            <line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-          Create Event
-        </button>
+        <ArrowFillButton
+          btnText="Create Event"
+          onClick={() => setShowCreateModal(true)}
+        />
       </div>
 
       {/* Event Filters */}
@@ -588,13 +979,10 @@ export default function BusinessEvents() {
           <p style={{ fontSize: '15px', color: 'var(--muted)', marginBottom: '24px' }}>
             Create your first event to start engaging with customers
           </p>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-            Create Event
-          </button>
+          <ArrowFillButton
+            btnText="Create Event"
+            onClick={() => setShowCreateModal(true)}
+          />
         </div>
       ) : (
         <div className="events-list">
@@ -666,13 +1054,56 @@ export default function BusinessEvents() {
                     });
                     setShowCreateModal(true);
                   }}>Ver Detalles</button>
-                  <button className="event-btn" onClick={(e) => { e.stopPropagation(); handleEdit(event); }}>Editar</button>
                   <button 
-                    className="event-btn" 
-                    onClick={(e) => { e.stopPropagation(); handleDelete(event.id); }}
-                    style={{ color: 'var(--error)' }}
+                    onClick={(e) => { e.stopPropagation(); handleEdit(event); }}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      backgroundColor: '#0e1116',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '20px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#24292f'}
+                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#0e1116'}
                   >
-                    Eliminar
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                    </svg>
+                    Editar
+                  </button>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleDelete(event.id); }}
+                    style={{
+                      padding: '8px 12px',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      backgroundColor: '#fee2e2',
+                      color: '#7f1d1d',
+                      border: 'none',
+                      borderRadius: '20px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#fca5a5'}
+                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#fee2e2'}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -682,258 +1113,180 @@ export default function BusinessEvents() {
       )}
 
       {(showCreateModal || editingEvent) && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-          padding: '20px',
-          overflowY: 'auto'
-        }} onClick={() => resetForm()}>
-          <div style={{
-            background: '#ffffff',
-            padding: '32px',
-            borderRadius: '16px',
-            maxWidth: '600px',
-            width: '100%',
-            maxHeight: '90vh',
-            overflowY: 'auto'
-          }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ fontSize: '24px', fontWeight: 700, marginBottom: '24px' }}>
-              {editingEvent ? 'Edit Event' : 'Create New Event'}
-            </h2>
+        <div className="modal-overlay" onClick={() => resetForm()}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">
+                {editingEvent ? 'Edit Event' : 'Create New Event'}
+              </h2>
+            </div>
             
             <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                  Event Title *
-                </label>
+              {/* Title (Full Width) */}
+              <div className={`form-field full-width ${fieldErrors.title ? 'error' : ''}`}>
+                <label>Event Title *</label>
                 <input 
                   type="text"
                   required
                   value={formData.title}
-                  onChange={(e) => setFormData({...formData, title: e.target.value})}
-                  placeholder="e.g., Weekend Brunch Special"
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    fontSize: '14px'
+                  onChange={(e) => {
+                    setFormData({...formData, title: e.target.value});
+                    if (fieldErrors.title) setFieldErrors({...fieldErrors, title: ''});
                   }}
+                  placeholder="e.g., Weekend Brunch Special"
                 />
+                {fieldErrors.title && <div className="field-error">{fieldErrors.title}</div>}
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                  Description
-                </label>
+              {/* Description (Full Width) */}
+              <div className={`form-field full-width ${fieldErrors.description ? 'error' : ''}`}>
+                <label>Description</label>
                 <textarea 
                   value={formData.description}
-                  onChange={(e) => setFormData({...formData, description: e.target.value})}
+                  onChange={(e) => {
+                    setFormData({...formData, description: e.target.value});
+                    if (fieldErrors.description) setFieldErrors({...fieldErrors, description: ''});
+                  }}
                   placeholder="Describe your event..."
-                  rows={3}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    resize: 'vertical'
-                  }}
                 />
+                {fieldErrors.description && <div className="field-error">{fieldErrors.description}</div>}
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                  Event Date & Time *
-                </label>
-                <input 
-                  type="datetime-local"
-                  required
-                  value={formData.eventDate}
-                  onChange={(e) => setFormData({...formData, eventDate: e.target.value})}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    fontSize: '14px'
-                  }}
-                />
+              {/* Two Column Row: Date & Location */}
+              <div className="form-row">
+                <div className={`form-field ${fieldErrors.eventDate ? 'error' : ''}`}>
+                  <label>Event Date & Time *</label>
+                  <input 
+                    type="datetime-local"
+                    required
+                    value={formData.eventDate}
+                    onChange={(e) => {
+                      setFormData({...formData, eventDate: e.target.value});
+                      if (fieldErrors.eventDate) setFieldErrors({...fieldErrors, eventDate: ''});
+                    }}
+                  />
+                  {fieldErrors.eventDate && <div className="field-error">{fieldErrors.eventDate}</div>}
+                </div>
+                <div className="form-field">
+                  <label>Location</label>
+                  <input 
+                    type="text"
+                    value={formData.location}
+                    onChange={(e) => setFormData({...formData, location: e.target.value})}
+                    placeholder="e.g., Main Dining Room"
+                  />
+                </div>
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                  Location
-                </label>
-                <input 
-                  type="text"
-                  value={formData.location}
-                  onChange={(e) => setFormData({...formData, location: e.target.value})}
-                  placeholder="e.g., Main Dining Room"
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    fontSize: '14px'
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                    Capacity
-                  </label>
+              {/* Two Column Row: Capacity & Price */}
+              <div className="form-row">
+                <div className={`form-field ${fieldErrors.capacity ? 'error' : ''}`}>
+                  <label>Capacity</label>
                   <input 
                     type="number"
                     value={formData.capacity}
-                    onChange={(e) => setFormData({...formData, capacity: e.target.value})}
+                    onChange={(e) => {
+                      setFormData({...formData, capacity: e.target.value});
+                      if (fieldErrors.capacity) setFieldErrors({...fieldErrors, capacity: ''});
+                    }}
                     placeholder="e.g., 50"
                     min="1"
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid var(--border)',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
                   />
-                  <small style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px', display: 'block' }}>
-                    Leave empty for unlimited
-                  </small>
+                  {fieldErrors.capacity && <div className="field-error">{fieldErrors.capacity}</div>}
+                  <small>Leave empty for unlimited</small>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                    Ticket Price (RD$)
-                  </label>
+                <div className={`form-field ${fieldErrors.ticketPrice ? 'error' : ''}`}>
+                  <label>Ticket Price (RD$)</label>
                   <input 
                     type="number"
                     value={formData.ticketPrice}
-                    onChange={(e) => setFormData({...formData, ticketPrice: e.target.value})}
+                    onChange={(e) => {
+                      setFormData({...formData, ticketPrice: e.target.value});
+                      if (fieldErrors.ticketPrice) setFieldErrors({...fieldErrors, ticketPrice: ''});
+                    }}
                     placeholder="e.g., 1500"
                     min="0"
                     step="0.01"
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid var(--border)',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
                   />
-                  <small style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px', display: 'block' }}>
-                    0 for free events
-                  </small>
+                  {fieldErrors.ticketPrice && <div className="field-error">{fieldErrors.ticketPrice}</div>}
+                  <small>0 for free events</small>
                 </div>
               </div>
 
-              <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--ink)' }}>
-                  Cover Image
-                </label>
-                
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setImageInputType('url')}
-                    style={{
-                      flex: 1,
-                      padding: '8px 16px',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      border: '1px solid var(--border)',
-                      background: imageInputType === 'url' ? 'var(--ink)' : '#ffffff',
-                      color: imageInputType === 'url' ? '#ffffff' : 'var(--ink)',
-                      transition: 'all 180ms ease'
-                    }}
-                  >
-                    URL
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImageInputType('upload')}
-                    style={{
-                      flex: 1,
-                      padding: '8px 16px',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      border: '1px solid var(--border)',
-                      background: imageInputType === 'upload' ? 'var(--ink)' : '#ffffff',
-                      color: imageInputType === 'upload' ? '#ffffff' : 'var(--ink)',
-                      transition: 'all 180ms ease'
-                    }}
-                  >
-                    Subir Archivo
-                  </button>
-                </div>
-
-                {imageInputType === 'url' ? (
-                  <input 
-                    type="url"
-                    value={formData.image}
-                    onChange={(e) => setFormData({...formData, image: e.target.value})}
-                    placeholder="https://example.com/image.jpg"
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid var(--border)',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                  />
-                ) : (
-                  <div>
+              {/* Image Upload (Full Width with Drag & Drop) */}
+              <div className="form-field full-width">
+                <label>Cover Image</label>
+                {!formData.image ? (
+                  <>
                     <input 
                       type="file"
+                      id="event-image-upload"
                       accept="image/*"
                       onChange={handleImageUpload}
-                      style={{
-                        width: '100%',
-                        padding: '12px',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                        fontSize: '14px',
-                        cursor: 'pointer'
-                      }}
+                      style={{ display: 'none' }}
                     />
-                    {formData.image && (
-                      <div style={{ marginTop: '12px', textAlign: 'center' }}>
-                        <img 
-                          src={formData.image} 
-                          alt="Preview" 
-                          style={{ 
-                            maxWidth: '100%', 
-                            maxHeight: '150px', 
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)'
-                          }} 
-                        />
-                      </div>
-                    )}
+                    <div 
+                      className={`upload-zone ${isDragging ? 'drag-over' : ''}`}
+                      onClick={() => document.getElementById('event-image-upload')?.click()}
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                      </svg>
+                      <p>
+                        <strong>Click to upload</strong> or drag and drop<br/>
+                        PNG, JPG or GIF (max. 5MB)
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="image-preview">
+                    <img src={formData.image} alt="Event preview" />
+                    <div className="image-preview-actions">
+                      <button 
+                        type="button" 
+                        className="image-preview-btn"
+                        onClick={() => document.getElementById('event-image-upload')?.click()}
+                        title="Change image"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                        </svg>
+                      </button>
+                      <button 
+                        type="button" 
+                        className="image-preview-btn"
+                        onClick={handleRemoveImage}
+                        title="Remove image"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="18" y1="6" x2="6" y2="18"/>
+                          <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <input 
+                      type="file"
+                      id="event-image-upload"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      style={{ display: 'none' }}
+                    />
                   </div>
                 )}
-                <small style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px', display: 'block' }}>
-                  Opcional - agrega una imagen para tu evento
-                </small>
+                <small>Opcional - agrega una imagen para tu evento</small>
               </div>
 
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+              {/* Modal Actions */}
+              <div className="modal-actions">
                 <button 
                   type="button"
-                  className="btn" 
+                  className="modal-btn" 
                   onClick={() => resetForm()}
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
@@ -941,7 +1294,7 @@ export default function BusinessEvents() {
                 </button>
                 <button 
                   type="submit"
-                  className="btn btn-primary"
+                  className="modal-btn modal-btn-primary"
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
                   {(createMutation.isPending || updateMutation.isPending) 

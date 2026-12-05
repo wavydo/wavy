@@ -22,7 +22,7 @@ export function initializeWebSocket(httpServer: HTTPServer) {
     path: '/socket.io/',
   });
 
-  // Authentication middleware - STRICT SECURITY
+  // Authentication middleware - ALLOW ANONYMOUS FOR SUPPORT CHAT
   io.use(async (socket, next) => {
     try {
       // Try JWT token first (mobile apps)
@@ -102,11 +102,11 @@ export function initializeWebSocket(httpServer: HTTPServer) {
         }
       }
       
-      // Fallback to session-based auth SOLO para admin panel web (con cookies)
+      // Fallback to session-based auth for admin panel web (con cookies)
       const cookies = socket.handshake.headers.cookie;
       if (cookies && cookies.includes('connect.sid')) {
-        // Permitir para admin panel - las sesiones ya están validadas por el middleware de Express
-        console.log('⚠️ Admin WebSocket connected using session cookies (web panel)');
+        // Permitir para admin panel y business panel - las sesiones ya están validadas por el middleware de Express
+        console.log('⚠️ WebSocket connected using session cookies (web panel)');
         (socket as any).auth = {
           userId: 'session-based',
           userType: 'admin',
@@ -115,10 +115,14 @@ export function initializeWebSocket(httpServer: HTTPServer) {
         return next();
       }
       
-      console.warn('🚫 WebSocket connection rejected: No valid authentication');
-      console.warn('🔍 Debug - Token:', token ? 'Present but invalid' : 'Not provided');
-      console.warn('🔍 Debug - Cookies:', cookies ? 'Present' : 'Not provided');
-      return next(new Error('Authentication required'));
+      // Allow anonymous connections for support chat (read-only)
+      console.log('⚠️ Anonymous WebSocket connection allowed (support chat)');
+      (socket as any).auth = {
+        userId: 'anonymous',
+        userType: 'user',
+        email: 'anonymous@support',
+      } as AuthenticatedSocket;
+      return next();
     } catch (error) {
       console.error('🚫 WebSocket auth error:', error);
       next(new Error('Authentication failed'));

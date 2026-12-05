@@ -1,0 +1,176 @@
+{(showCreateModal || editingPerk) && (
+        <div className="modal-overlay" onClick={() => resetForm()}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">
+                {editingPerk ? 'Edit Perk' : 'Create New Perk'}
+              </h2>
+            </div>
+            
+            <form onSubmit={handleSubmit}>
+              <div className="form-row">
+                <div className="form-field">
+                  <label>Type</label>
+                  <select 
+                    value={formData.type}
+                    onChange={(e) => setFormData({...formData, type: e.target.value})}
+                  >
+                    <option value="discount">Discount (%)</option>
+                    <option value="cashback">Cashback (%)</option>
+                    <option value="points">Points</option>
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label>Value * {formData.type === 'points' ? '(points)' : '(%)'}</label>
+                  <input 
+                    type="number"
+                    required
+                    value={formData.value}
+                    onChange={(e) => setFormData({...formData, value: e.target.value})}
+                    placeholder={formData.type === 'points' ? '100' : '20'}
+                    min="0"
+                    max={formData.type === 'points' ? undefined : 100}
+                    step={formData.type === 'points' ? '1' : '0.1'}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row single">
+                <div className="form-field">
+                  <label>Title *</label>
+                  <input 
+                    type="text"
+                    required
+                    value={formData.title}
+                    onChange={(e) => setFormData({...formData, title: e.target.value})}
+                    placeholder="e.g., 20% Off All Items"
+                  />
+                </div>
+              </div>
+
+              <div className="form-row single">
+                <div className="form-field">
+                  <label>Description</label>
+                  <textarea 
+                    value={formData.description}
+                    onChange={(e) => setFormData({...formData, description: e.target.value})}
+                    placeholder="Describe this perk..."
+                  />
+                </div>
+              </div>
+
+              <div className="form-row single">
+                <div className="form-field">
+                  <label>Image</label>
+                  
+                  {!formData.image ? (
+                    <div
+                      className={`upload-zone ${isDragging ? 'drag-over' : ''}`}
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      onClick={() => document.getElementById('perk-image-upload')?.click()}
+                    >
+                      <svg className="upload-zone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                      </svg>
+                      <div className="upload-zone-text">Arrastra una imagen aquí</div>
+                      <div className="upload-zone-hint">o haz clic para seleccionar un archivo</div>
+                      <input 
+                        id="perk-image-upload"
+                        type="file" 
+                        accept="image/*" 
+                        onChange={handleImageUpload}
+                        style={{ display: 'none' }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="image-preview">
+                      <img src={formData.image} alt="Preview" />
+                      <div className="image-preview-actions">
+                        <label className="image-preview-btn">
+                          Cambiar
+                          <input 
+                            type="file" 
+                            accept="image/*" 
+                            onChange={handleImageUpload}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                        <button 
+                          type="button"
+                          className="image-preview-btn delete" 
+                          onClick={handleRemoveImage}
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <small>Opcional - agrega una imagen para este perk</small>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <div className="form-field">
+                  <label>Valid From *</label>
+                  <input 
+                    type="datetime-local"
+                    required
+                    value={formData.validFrom}
+                    onChange={(e) => setFormData({...formData, validFrom: e.target.value})}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label>Valid Until *</label>
+                  <input 
+                    type="datetime-local"
+                    required
+                    value={formData.validUntil}
+                    onChange={(e) => setFormData({...formData, validUntil: e.target.value})}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row single">
+                <div className="form-field">
+                  <label>Max Redemptions</label>
+                  <input 
+                    type="number"
+                    value={formData.maxRedemptions}
+                    onChange={(e) => setFormData({...formData, maxRedemptions: e.target.value})}
+                    placeholder="e.g., 100"
+                    min="1"
+                  />
+                  <small>Leave empty for unlimited redemptions</small>
+                </div>
+              </div>
+
+              <div className="modal-actions">
+                <button 
+                  type="button"
+                  className="modal-btn" 
+                  onClick={() => resetForm()}
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit"
+                  className="modal-btn modal-btn-primary"
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                >
+                  {(createMutation.isPending || updateMutation.isPending) 
+                    ? (editingPerk ? 'Updating...' : 'Creating...') 
+                    : (editingPerk ? 'Update Perk' : 'Create Perk')
+                  }
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}

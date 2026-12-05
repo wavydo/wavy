@@ -8,7 +8,7 @@ export default function BusinessAnalytics() {
   const { data: analyticsData, isLoading } = useQuery({
     queryKey: ['businessAnalytics'],
     queryFn: async () => {
-      const res = await fetch('/api/business/analytics', { credentials: 'include' });
+      const res = await fetch('/api/merchant/analytics', { credentials: 'include' });
       if (res.status === 401 || res.status === 403) {
         setLocation('/auth');
         throw new Error('Unauthorized');
@@ -21,9 +21,32 @@ export default function BusinessAnalytics() {
   return (
     <BusinessLayout activeSection="analytics">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
         .analytics-wrapper {
           width: 100%;
           max-width: none;
+          animation: fadeIn 0.4s ease;
         }
 
         .editorial-header {
@@ -33,6 +56,7 @@ export default function BusinessAnalytics() {
           margin-bottom: 40px;
           padding-bottom: 32px;
           border-bottom: 1px solid var(--border);
+          animation: slideIn 0.3s ease;
         }
 
         .section-number {
@@ -68,10 +92,23 @@ export default function BusinessAnalytics() {
         }
 
         .analytics-card {
-          background: #ffffff;
+          background: #f8f9fa;
           border-radius: 12px;
           border: 1px solid var(--border);
           padding: 24px;
+          animation: fadeIn 0.5s ease;
+          animation-fill-mode: both;
+          transition: all 200ms ease;
+        }
+
+        .analytics-card:nth-child(1) { animation-delay: 0.1s; }
+        .analytics-card:nth-child(2) { animation-delay: 0.15s; }
+        .analytics-card:nth-child(3) { animation-delay: 0.2s; }
+        .analytics-card:nth-child(4) { animation-delay: 0.25s; }
+
+        .analytics-card:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
         }
 
         .card-title {
@@ -110,7 +147,7 @@ export default function BusinessAnalytics() {
 
       <div className="analytics-wrapper">
         <div className="editorial-header">
-          <span className="section-number">04</span>
+          <span className="section-number">06</span>
           <div className="header-content">
             <h1 className="section-title">Analytics</h1>
             <p className="section-description">Análisis detallado de tu negocio</p>

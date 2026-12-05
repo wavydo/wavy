@@ -10,7 +10,7 @@ export default function EstablishmentDashboard() {
     queryFn: async () => {
       const res = await fetch('/api/merchant/dashboard', { credentials: 'include' });
       if (!res.ok) {
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           throw new Error('UNAUTHORIZED');
         }
         throw new Error('Failed to load dashboard');
@@ -117,7 +117,7 @@ export default function EstablishmentDashboard() {
             {establishment?.businessName}
           </h1>
           <p style={{ color: 'rgba(255,255,255,0.5)' }}>
-            Plan: <span style={{ color: '#667eea', fontWeight: 600, textTransform: 'uppercase' }}>{establishment?.subscriptionPlan}</span>
+            Plan: <span style={{ color: '#667eea', fontWeight: 600, textTransform: 'uppercase' }}>{establishment?.subscriptionPlan || 'FREE'}</span>
           </p>
         </div>
         <button
@@ -153,10 +153,13 @@ export default function EstablishmentDashboard() {
             padding: '2rem'
           }}>
             <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-              Ingresos Totales
+              Ingresos Mensuales
             </div>
             <div style={{ fontSize: '2.5rem', fontWeight: 200, color: '#22c55e' }}>
-              RD$ {stats?.totalRevenue || '0.00'}
+              RD$ {stats?.monthlyRevenue || '0.00'}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+              {stats?.monthlyTransactions || 0} transacciones este mes
             </div>
           </div>
 
@@ -167,10 +170,13 @@ export default function EstablishmentDashboard() {
             padding: '2rem'
           }}>
             <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-              Total Transacciones
+              Ingresos Totales
             </div>
             <div style={{ fontSize: '2.5rem', fontWeight: 200, color: '#fff' }}>
-              {stats?.totalTransactions || 0}
+              RD$ {establishment?.totalRevenue || '0.00'}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+              Desde el inicio
             </div>
           </div>
 
@@ -181,10 +187,13 @@ export default function EstablishmentDashboard() {
             padding: '2rem'
           }}>
             <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-              Clientes Únicos
+              Clientes Totales
             </div>
             <div style={{ fontSize: '2.5rem', fontWeight: 200, color: '#fff' }}>
               {stats?.totalCustomers || 0}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+              {stats?.monthlyCustomers || 0} nuevos este mes
             </div>
           </div>
 
@@ -199,6 +208,9 @@ export default function EstablishmentDashboard() {
             </div>
             <div style={{ fontSize: '2.5rem', fontWeight: 200, color: '#667eea' }}>
               {establishment?.discountPercentage || 0}%
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+              A todos los clientes
             </div>
           </div>
         </div>
@@ -236,7 +248,7 @@ export default function EstablishmentDashboard() {
               <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
                 Teléfono
               </div>
-              <div style={{ color: '#fff' }}>{establishment?.phone}</div>
+              <div style={{ color: '#fff' }}>{establishment?.phone || 'No registrado'}</div>
             </div>
             <div>
               <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
@@ -268,7 +280,7 @@ export default function EstablishmentDashboard() {
           }}>
             Transacciones Recientes
           </h2>
-          {!stats?.recentTransactions || stats.recentTransactions.length === 0 ? (
+          {!dashboard?.recentTransactions || dashboard.recentTransactions.length === 0 ? (
             <p style={{ color: 'rgba(255,255,255,0.5)' }}>
               No hay transacciones aún.
             </p>
@@ -279,6 +291,9 @@ export default function EstablishmentDashboard() {
                   <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
                     <th style={{ padding: '1rem', textAlign: 'left', color: 'rgba(255,255,255,0.5)', fontWeight: 500 }}>
                       Fecha
+                    </th>
+                    <th style={{ padding: '1rem', textAlign: 'left', color: 'rgba(255,255,255,0.5)', fontWeight: 500 }}>
+                      Cliente
                     </th>
                     <th style={{ padding: '1rem', textAlign: 'left', color: 'rgba(255,255,255,0.5)', fontWeight: 500 }}>
                       Monto Original
@@ -292,19 +307,27 @@ export default function EstablishmentDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.recentTransactions.map((transaction: any) => (
-                    <tr key={transaction.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  {dashboard.recentTransactions.map((item: any) => (
+                    <tr key={item.transaction.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                       <td style={{ padding: '1rem', color: '#fff' }}>
-                        {new Date(transaction.createdAt).toLocaleString('es-DO')}
+                        {new Date(item.transaction.createdAt).toLocaleString('es-DO', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
                       </td>
                       <td style={{ padding: '1rem', color: '#fff' }}>
-                        RD$ {parseFloat(transaction.amount).toFixed(2)}
+                        {item.user?.fullName || 'Cliente'}
+                      </td>
+                      <td style={{ padding: '1rem', color: '#fff' }}>
+                        RD$ {parseFloat(item.transaction.amount).toFixed(2)}
                       </td>
                       <td style={{ padding: '1rem', color: '#ef4444' }}>
-                        -RD$ {parseFloat(transaction.discountApplied).toFixed(2)}
+                        -RD$ {parseFloat(item.transaction.discountApplied).toFixed(2)}
                       </td>
                       <td style={{ padding: '1rem', color: '#22c55e', fontWeight: 600 }}>
-                        RD$ {parseFloat(transaction.finalAmount).toFixed(2)}
+                        RD$ {parseFloat(item.transaction.finalAmount).toFixed(2)}
                       </td>
                     </tr>
                   ))}

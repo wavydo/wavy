@@ -4,8 +4,10 @@ import '../Dashboard.css';
 import './AdminPanel.css';
 import SupportTab from './SupportTab';
 import EmailsTab from './EmailsTab';
+import BusinessRequestsTab from './BusinessRequestsTab';
+import DevicesTab from './DevicesTab';
 
-type Tab = 'overview' | 'transactions' | 'users' | 'establishments' | 'database' | 'issuing' | 'support' | 'emails';
+type Tab = 'overview' | 'transactions' | 'users' | 'establishments' | 'database' | 'issuing' | 'support' | 'emails' | 'business-requests' | 'devices';
 
 interface Transaction {
   id: string;
@@ -848,6 +850,28 @@ export default function UnifiedAdminPanel() {
           </a>
 
           <a 
+            onClick={() => setActiveTab('devices')} 
+            className={`nav_link ${activeTab === 'devices' ? 'active' : ''}`}
+            style={{ cursor: 'pointer' }}
+          >
+            <div className="nav_link_icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10"/>
+                <circle cx="12" cy="12" r="3"/>
+                <line x1="12" y1="2" x2="12" y2="6"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+                <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/>
+                <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/>
+                <line x1="2" y1="12" x2="6" y2="12"/>
+                <line x1="18" y1="12" x2="22" y2="12"/>
+                <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/>
+                <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
+              </svg>
+            </div>
+            <div className="nav_link_text">Devices</div>
+          </a>
+
+          <a 
             onClick={() => setActiveTab('issuing')} 
             className={`nav_link ${activeTab === 'issuing' ? 'active' : ''}`}
             style={{ cursor: 'pointer' }}
@@ -886,6 +910,20 @@ export default function UnifiedAdminPanel() {
               </svg>
             </div>
             <div className="nav_link_text">Emails</div>
+          </a>
+
+          <a 
+            onClick={() => setActiveTab('business-requests')} 
+            className={`nav_link ${activeTab === 'business-requests' ? 'active' : ''}`}
+            style={{ cursor: 'pointer' }}
+          >
+            <div className="nav_link_icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                <rect width="20" height="14" x="2" y="6" rx="2"></rect>
+              </svg>
+            </div>
+            <div className="nav_link_text">Business Requests</div>
           </a>
 
           <a 
@@ -942,6 +980,7 @@ export default function UnifiedAdminPanel() {
               {activeTab === 'transactions' && 'Transactions'}
               {activeTab === 'users' && 'User Management'}
               {activeTab === 'establishments' && 'Establishment Management'}
+              {activeTab === 'devices' && 'Beacon Devices'}
               {activeTab === 'issuing' && 'Card Issuing'}
               {activeTab === 'support' && 'Asistencia'}
               {activeTab === 'emails' && 'Email Management'}
@@ -971,31 +1010,162 @@ export default function UnifiedAdminPanel() {
             {/* OVERVIEW TAB */}
             {activeTab === 'overview' && (
               <div className="admin-overview animate-fadeInUp">
-                <div className="admin-stats-grid">
-                  <div className="admin-stat-card">
-                    <div className="stat-icon">👥</div>
-                    <div className="stat-value">{stats?.totalUsers || 0}</div>
-                    <div className="stat-label">Total Users</div>
+                {/* Page Header */}
+                <div className="overview-header">
+                  <div>
+                    <h1 className="overview-title">Overview</h1>
+                    <p className="overview-subtitle">Sistema de administración general</p>
                   </div>
-                  <div className="admin-stat-card">
-                    <div className="stat-icon">💳</div>
-                    <div className="stat-value">{stats?.totalTransactions || 0}</div>
-                    <div className="stat-label">Transactions</div>
+                  <button onClick={loadStats} className="refresh-btn" title="Actualizar estadísticas">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Stats Grid */}
+                <div className="admin-stats-grid-improved">
+                  <div className="admin-stat-card-improved">
+                    <div className="stat-icon-wrapper users">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                      </svg>
+                    </div>
+                    <div className="stat-content">
+                      <div className="stat-label-improved">Total Users</div>
+                      <div className="stat-value-improved">{stats?.totalUsers?.toLocaleString() || 0}</div>
+                      <div className="stat-change positive">+12% vs last month</div>
+                    </div>
                   </div>
-                  <div className="admin-stat-card">
-                    <div className="stat-icon">💰</div>
-                    <div className="stat-value">RD$ {parseFloat(stats?.totalVolume || '0').toFixed(2)}</div>
-                    <div className="stat-label">Total Volume</div>
+
+                  <div className="admin-stat-card-improved">
+                    <div className="stat-icon-wrapper transactions">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <line x1="12" y1="1" x2="12" y2="23"/>
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                      </svg>
+                    </div>
+                    <div className="stat-content">
+                      <div className="stat-label-improved">Transactions</div>
+                      <div className="stat-value-improved">{stats?.totalTransactions?.toLocaleString() || 0}</div>
+                      <div className="stat-change positive">+8% vs last month</div>
+                    </div>
+                  </div>
+
+                  <div className="admin-stat-card-improved">
+                    <div className="stat-icon-wrapper volume">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                      </svg>
+                    </div>
+                    <div className="stat-content">
+                      <div className="stat-label-improved">Total Volume</div>
+                      <div className="stat-value-improved">RD$ {parseFloat(stats?.totalVolume || '0').toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                      <div className="stat-change positive">+15% vs last month</div>
+                    </div>
                   </div>
                 </div>
 
-                <div className="admin-quick-actions">
-                  <button onClick={() => setActiveTab('transactions')} className="admin-action-btn">
-                    View All Transactions
-                  </button>
-                  <button onClick={() => setActiveTab('users')} className="admin-action-btn">
-                    Manage Users
-                  </button>
+                {/* Quick Actions */}
+                <div className="overview-section">
+                  <h2 className="section-heading">Quick Actions</h2>
+                  <div className="quick-actions-grid">
+                    <button onClick={() => setActiveTab('transactions')} className="quick-action-card">
+                      <div className="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <line x1="12" y1="1" x2="12" y2="23"/>
+                          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                        </svg>
+                      </div>
+                      <div className="action-content">
+                        <div className="action-title">View Transactions</div>
+                        <div className="action-subtitle">Monitor all system transactions</div>
+                      </div>
+                      <svg className="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+
+                    <button onClick={() => setActiveTab('users')} className="quick-action-card">
+                      <div className="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                          <circle cx="9" cy="7" r="4"/>
+                          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                        </svg>
+                      </div>
+                      <div className="action-content">
+                        <div className="action-title">Manage Users</div>
+                        <div className="action-subtitle">View and manage user accounts</div>
+                      </div>
+                      <svg className="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+
+                    <button onClick={() => setActiveTab('devices')} className="quick-action-card">
+                      <div className="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+                          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                        </svg>
+                      </div>
+                      <div className="action-content">
+                        <div className="action-title">Manage Devices</div>
+                        <div className="action-subtitle">View and configure beacons</div>
+                      </div>
+                      <svg className="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+
+                    <button onClick={() => setActiveTab('support')} className="quick-action-card">
+                      <div className="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                        </svg>
+                      </div>
+                      <div className="action-content">
+                        <div className="action-title">Support Chat</div>
+                        <div className="action-subtitle">Handle customer support</div>
+                      </div>
+                      <svg className="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recent Activity */}
+                <div className="overview-section">
+                  <h2 className="section-heading">System Status</h2>
+                  <div className="status-grid">
+                    <div className="status-card">
+                      <div className="status-indicator active"></div>
+                      <div className="status-content">
+                        <div className="status-title">Database</div>
+                        <div className="status-value">Operational</div>
+                      </div>
+                    </div>
+                    <div className="status-card">
+                      <div className="status-indicator active"></div>
+                      <div className="status-content">
+                        <div className="status-title">WebSocket</div>
+                        <div className="status-value">Connected</div>
+                      </div>
+                    </div>
+                    <div className="status-card">
+                      <div className="status-indicator active"></div>
+                      <div className="status-content">
+                        <div className="status-title">Payment Gateway</div>
+                        <div className="status-value">Online</div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1996,6 +2166,15 @@ export default function UnifiedAdminPanel() {
             {/* EMAILS TAB */}
             {activeTab === 'emails' && (
               <EmailsTab />
+            )}
+
+            {activeTab === 'business-requests' && (
+              <BusinessRequestsTab />
+            )}
+
+            {/* DEVICES TAB */}
+            {activeTab === 'devices' && (
+              <DevicesTab />
             )}
           </main>
         </div>

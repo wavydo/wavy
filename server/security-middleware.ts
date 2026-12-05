@@ -220,28 +220,61 @@ export function validateSQLInput(input: string): boolean {
 }
 
 export function sqlInjectionCheck(req: Request, res: Response, next: NextFunction) {
-  const checkValues = (obj: any): boolean => {
+  const checkValues = (obj: any, path: string = ''): boolean => {
     for (const key in obj) {
       const value = obj[key];
+      const currentPath = path ? `${path}.${key}` : key;
+      
       if (typeof value === 'string') {
+        // Skip validation for data URIs (images)
+        if (value.startsWith('data:image/')) {
+          console.log(`✅ Skipping data URI validation for field: ${currentPath}`);
+          continue;
+        }
+        
+        // Skip validation for specific safe fields
+        const safeFields = ['image', 'description', 'message', 'content', 'body', 'subject', 'title', 'value'];
+        if (safeFields.includes(key)) {
+          console.log(`✅ Using relaxed validation for safe field: ${currentPath}`);
+          // For safe fields, only check for actual SQL injection patterns, not common words
+          const dangerousPatterns = [
+            /;\s*(DROP|DELETE|TRUNCATE|ALTER)\s+TABLE/i,
+            /UNION\s+SELECT.*FROM/i,
+            /'\s*(OR|AND)\s+'\d+'\s*=\s*'\d+/i,
+          ];
+          
+          if (dangerousPatterns.some(pattern => pattern.test(value))) {
+            console.error(`❌ Dangerous SQL pattern detected in ${currentPath}:`, value.substring(0, 100));
+            logSecurityEvent('sql_injection_attempt', req, { key, value: value.substring(0, 100) });
+            return false;
+          }
+          continue;
+        }
+        
+        // For other fields, use stricter validation
         if (!validateSQLInput(value)) {
+          console.error(`❌ SQL injection check failed for ${currentPath}:`, value);
           logSecurityEvent('sql_injection_attempt', req, { key, value });
           return false;
         }
       } else if (typeof value === 'object' && value !== null) {
-        if (!checkValues(value)) return false;
+        if (!checkValues(value, currentPath)) return false;
       }
     }
     return true;
   };
 
+  console.log('🔍 SQL Injection check - Request body:', JSON.stringify(req.body, null, 2));
+  
   if (!checkValues(req.body) || !checkValues(req.query) || !checkValues(req.params)) {
+    console.error('❌ SQL Injection check FAILED');
     return res.status(400).json({
       success: false,
       error: 'Invalid input detected',
     });
   }
 
+  console.log('✅ SQL Injection check passed');
   next();
 }
 
@@ -604,7 +637,7 @@ export function hppProtection(req: Request, res: Response, next: NextFunction) {
   const checkForDuplicates = (obj: any, objName: string) => {
     for (const key in obj) {
       // Arrays legítimos permitidos
-      const allowedArrays = ['items', 'tags', 'to', 'cc', 'recipients'];
+      const allowedArrays = ['items', 'tags', 'to', 'cc', 'recipients', 'targetedSegments', 'experienceMultiple'];
       if (Array.isArray(obj[key]) && !allowedArrays.includes(key)) {
         // Parámetro duplicado detectado (excepto arrays legítimos)
         logSecurityEvent('http_parameter_pollution', req, { 

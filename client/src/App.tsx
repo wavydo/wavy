@@ -18,10 +18,23 @@ import Careers from './pages/Careers';
 import HelpCenter from './pages/HelpCenter';
 import Auth from './pages/Auth';
 import ResetPassword from './pages/ResetPassword';
+import Onboarding from './pages/Onboarding';
+import ApplicationPending from './pages/ApplicationPending';
 import Business from './pages/Business';
 import RegisterEstablishment from './pages/RegisterEstablishment';
 import DashboardMain from './pages/DashboardMain';
 import EstablishmentDashboard from './pages/EstablishmentDashboard';
+import BusinessOverview from './pages/business/BusinessOverview';
+import BusinessPerks from './pages/business/BusinessPerks';
+import BusinessEvents from './pages/business/BusinessEvents';
+import BusinessCampaigns from './pages/business/BusinessCampaigns';
+import BusinessDevices from './pages/business/BusinessDevices';
+import BusinessDrops from './pages/business/BusinessDrops';
+import BusinessCustomers from './pages/business/BusinessCustomers';
+import BusinessAnalytics from './pages/business/BusinessAnalytics';
+import BusinessSettings from './pages/business/BusinessSettings';
+import BusinessSupport from './pages/business/BusinessSupport';
+import BusinessChat from './pages/business/BusinessChat';
 import AdminDashboard from './pages/AdminDashboard';
 import UnifiedAdminPanel from './pages/admin/UnifiedAdminPanel';
 import AdminAuth from './pages/admin/AdminAuth';
@@ -31,14 +44,6 @@ import UserDetails from './pages/admin/UserDetails';
 import AccountSuspended from './pages/AccountSuspended';
 import Terms from './pages/Terms';
 import Privacy from './pages/Privacy';
-import BusinessOverview from './pages/business/BusinessOverview';
-import BusinessPerks from './pages/business/BusinessPerks';
-import BusinessEvents from './pages/business/BusinessEvents';
-import BusinessDrops from './pages/business/BusinessDrops';
-import BusinessCustomers from './pages/business/BusinessCustomers';
-import BusinessSettings from './pages/business/BusinessSettings';
-import BusinessSupport from './pages/business/BusinessSupport';
-import BusinessAnalytics from './pages/business/BusinessAnalytics';
 import Benefits from './pages/Benefits';
 import Events from './pages/Events';
 import Explore from './pages/Explore';
@@ -67,10 +72,13 @@ function AppContent() {
         <Route path="/careers" component={Careers} />
         <Route path="/help" component={HelpCenter} />
         <Route path="/auth" component={Auth} />
+        <Route path="/onboarding" component={Onboarding} />
+        <Route path="/application-pending" component={ApplicationPending} />
         <Route path="/reset-password" component={ResetPassword} />
         <Route path="/business" component={Business} />
         <Route path="/register/establishment" component={RegisterEstablishment} />
         <Route path="/dashboard/user" component={DashboardMain} />
+        <Route path="/dashboard/business" component={BusinessOverview} />
         <Route path="/dashboard/benefits" component={Benefits} />
         <Route path="/dashboard/events" component={Events} />
         <Route path="/dashboard/explore" component={Explore} />
@@ -85,6 +93,16 @@ function AppContent() {
         <Route path="/dashboard/admin" component={UnifiedAdminPanel} />
         <Route path="/account-suspended" component={AccountSuspended} />
         <Route path="/business/overview" component={BusinessOverview} />
+        <Route path="/business/perks" component={BusinessPerks} />
+        <Route path="/business/events" component={BusinessEvents} />
+        <Route path="/business/campaigns" component={BusinessCampaigns} />
+        <Route path="/business/devices" component={BusinessDevices} />
+        <Route path="/business/drops" component={BusinessDrops} />
+        <Route path="/business/customers" component={BusinessCustomers} />
+        <Route path="/business/analytics" component={BusinessAnalytics} />
+        <Route path="/business/settings" component={BusinessSettings} />
+        <Route path="/business/support" component={BusinessSupport} />
+        <Route path="/business/chat" component={BusinessChat} />
         <Route path="/business/perks" component={BusinessPerks} />
         <Route path="/business/events" component={BusinessEvents} />
         <Route path="/business/drops" component={BusinessDrops} />

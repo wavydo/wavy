@@ -204,53 +204,45 @@ router.post('/auth/login',
       req.session.userId = user.id;
       req.session.userType = userType;
       
-      // Guardar la sesión explícitamente antes de responder
-      req.session.save((saveErr) => {
-        if (saveErr) {
-          console.error('Session save error:', saveErr);
-          return res.status(500).json({ error: 'Could not save session' });
+      console.log('🔐 Session set:', {
+        userId: req.session.userId,
+        userType: req.session.userType,
+        sessionID: req.sessionID
+      });
+      
+      // Generate JWT token
+      const token = jwt.sign(
+        { 
+          userId: user.id, 
+          type: userType,
+          email: user.email,
+          iat: Math.floor(Date.now() / 1000)
+        },
+        JWT_SECRET,
+        { 
+          expiresIn: '7d',
+          algorithm: 'HS256'
         }
-        
-        console.log('💾 Session saved:', {
-          userId: req.session.userId,
-          userType: req.session.userType,
-          sessionID: req.sessionID
-        });
-        
-        // Update last_login_at usando SQL raw (solo para users, establishments no tiene esa columna)
-        if (userType === 'user') {
-          db.execute(
-            sql`UPDATE users SET last_login_at = NOW() WHERE id = ${user.id}`
-          ).catch((e) => console.warn('Could not update last_login_at:', e));
-        }
-        
-        console.log(`✅ Successful login: ${email} (${userType})`);
-        
-        // Generate secure JWT token for mobile app WebSocket
-        // Token expira en 7 días para seguridad, no 30 días
-        const token = jwt.sign(
-          { 
-            userId: user.id, 
-            type: userType,
-            email: user.email,
-            iat: Math.floor(Date.now() / 1000) // Issued at timestamp
-          },
-          JWT_SECRET,
-          { 
-            expiresIn: '7d', // 7 días máximo
-            algorithm: 'HS256' // Algoritmo explícito
-          }
-        );
-        
-        res.json({ 
-          user: { 
-            ...user, 
-            password: undefined,
-            role: userType // Agregar role explícitamente para el frontend
-          }, 
-          userType,
-          token  // Token JWT para WebSocket en app móvil
-        });
+      );
+
+      // Update last_login_at
+      if (userType === 'user') {
+        db.execute(
+          sql`UPDATE users SET last_login_at = NOW() WHERE id = ${user.id}`
+        ).catch((e) => console.warn('Could not update last_login_at:', e));
+      }
+      
+      console.log(`✅ Successful login: ${email} (${userType})`);
+      
+      // Send response - express-session will save automatically
+      return res.json({ 
+        user: { 
+          ...user, 
+          password: undefined,
+          role: userType
+        }, 
+        userType,
+        token
       });
     });
   } catch (error: any) {
@@ -267,6 +259,97 @@ router.post('/auth/logout', (req: Request, res: Response) => {
     }
     res.json({ message: 'Logged out successfully' });
   });
+});
+
+// ============================================
+// ONBOARDING ROUTES
+// ============================================
+
+// Update user state (person or business)
+router.post('/auth/update-user-state', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { userState } = req.body;
+    const userId = req.session.userId;
+
+    // Only allow 'person' - business goes through application process
+    if (userState !== 'person') {
+      return res.status(400).json({ error: 'Invalid user state. Only "person" is allowed.' });
+    }
+
+    await db.update(users)
+      .set({ 
+        userState: 'person',
+        accountType: 'user',
+        updatedAt: new Date()
+      })
+      .where(eq(users.id, userId));
+
+    console.log(`✅ User ${userId} state updated to: person`);
+    res.json({ success: true, userState: 'person' });
+  } catch (error: any) {
+    console.error('❌ Error updating user state:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Submit business application
+router.post('/auth/submit-business-application', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.session.userId;
+    const {
+      businessName,
+      category,
+      hasPhone,
+      phone,
+      hasEmail,
+      businessEmail,
+      country,
+      region,
+      address,
+      description
+    } = req.body;
+
+    // Get user data
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Create establishment request
+    await db.insert(establishmentRequests).values({
+      businessName,
+      ownerName: user.fullName,
+      email: businessEmail || user.email,
+      phone: phone || user.phone || '',
+      address: address,
+      city: region,
+      category: category,
+      description: description,
+      status: 'pending'
+    });
+
+    // Update user state to 'standby' - waiting for admin approval
+    const updateResult = await db.update(users)
+      .set({ 
+        userState: 'standby',
+        accountType: 'user', // Keep as user until approved
+        updatedAt: new Date()
+      })
+      .where(eq(users.id, userId))
+      .returning();
+
+    console.log(`✅ Business application submitted for user: ${user.email}`);
+    console.log(`✅ User state updated to:`, updateResult[0]?.userState);
+    
+    res.json({ 
+      success: true,
+      message: 'Business application submitted successfully'
+    });
+  } catch (error: any) {
+    console.error('❌ Error submitting business application:', error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // Forgot Password - Send reset email
@@ -1541,6 +1624,109 @@ router.post('/admin/requests/:id/approve', requireAdmin, async (req: Request, re
         reviewedAt: new Date(),
       })
       .where(eq(establishmentRequests.id, id));
+    
+    // Find and update the user who submitted the request
+    const [user] = await db.select().from(users)
+      .where(eq(users.email, request.email))
+      .limit(1);
+    
+    if (user) {
+      await db.update(users)
+        .set({
+          userState: 'business',
+          accountType: 'establishment',
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, user.id));
+      
+      console.log(`✅ Updated user ${user.email} to business status`);
+      
+      // Send approval email
+      try {
+        const { Resend } = await import('resend');
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        
+        await resend.emails.send({
+          from: 'Wavy <noreply@wavy.do>',
+          to: request.email,
+          subject: '🎉 Your Business Application has been Approved!',
+          html: `
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            </head>
+            <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">
+              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+                <tr>
+                  <td align="center">
+                    <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08);">
+                      <!-- Header -->
+                      <tr>
+                        <td style="padding: 40px 40px 20px; text-align: center;">
+                          <h1 style="margin: 0; font-size: 32px; font-weight: 700; color: #16141f;">Welcome to Wavy Business! 🎉</h1>
+                        </td>
+                      </tr>
+                      
+                      <!-- Content -->
+                      <tr>
+                        <td style="padding: 20px 40px;">
+                          <p style="margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: #333;">
+                            Great news, <strong>${request.ownerName}</strong>!
+                          </p>
+                          
+                          <p style="margin: 0 0 24px; font-size: 16px; line-height: 1.6; color: #333;">
+                            Your business application for <strong>${request.businessName}</strong> has been approved. You can now access your business dashboard and start accepting payments from customers.
+                          </p>
+                          
+                          <!-- Info Box -->
+                          <div style="background-color: #f8fafc; border-left: 4px solid #16141f; padding: 20px; margin-bottom: 24px; border-radius: 8px;">
+                            <h3 style="margin: 0 0 12px; font-size: 16px; font-weight: 600; color: #16141f;">What's Next?</h3>
+                            <ul style="margin: 0; padding-left: 20px; color: #666; font-size: 15px; line-height: 1.8;">
+                              <li>Log in to your account at <a href="https://wavy.do/auth" style="color: #5e79db; text-decoration: none;">wavy.do/auth</a></li>
+                              <li>Complete your business profile</li>
+                              <li>Set up your payment preferences</li>
+                              <li>Start offering exclusive discounts to customers</li>
+                            </ul>
+                          </div>
+                          
+                          <!-- CTA Button -->
+                          <div style="text-align: center; margin: 32px 0;">
+                            <a href="https://wavy.do/auth" style="display: inline-block; padding: 16px 32px; background-color: #16141f; color: #ffffff; text-decoration: none; border-radius: 12px; font-weight: 600; font-size: 16px;">
+                              Access Your Dashboard
+                            </a>
+                          </div>
+                          
+                          <p style="margin: 24px 0 0; font-size: 14px; line-height: 1.6; color: #666;">
+                            If you have any questions, feel free to reach out to our support team.
+                          </p>
+                        </td>
+                      </tr>
+                      
+                      <!-- Footer -->
+                      <tr>
+                        <td style="padding: 32px 40px; background-color: #fafafa; text-align: center; border-top: 1px solid #e5e5e5;">
+                          <p style="margin: 0; font-size: 14px; color: #999;">
+                            © ${new Date().getFullYear()} Wavy. All rights reserved.
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </body>
+            </html>
+          `,
+        });
+        
+        console.log(`📧 Approval email sent to ${request.email}`);
+      } catch (emailError) {
+        console.error('❌ Failed to send approval email:', emailError);
+        // Don't fail the approval if email fails
+      }
+    }
     
     res.json({ 
       message: 'Establishment approved successfully',

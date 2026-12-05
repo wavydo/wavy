@@ -29,8 +29,11 @@ export async function aiSearchAssistant(
   userContext?: {
     location?: string;
     preferences?: string[];
+  },
+  conversationContext?: {
+    lastMentionedEstablishments?: string[];
   }
-): Promise<string> {
+): Promise<{ response: string; establishments: Establishment[]; context: any }> {
   try {
     // Format establishments data for AI context
     const establishmentsContext = establishments.map(est => ({
@@ -53,55 +56,57 @@ USER CONTEXT:
 ${userContext?.location ? `Location: ${userContext.location}` : ''}
 ${userContext?.preferences ? `Preferences: ${userContext.preferences.join(', ')}` : ''}
 
+CONVERSATION CONTEXT:
+${conversationContext?.lastMentionedEstablishments ? `Recently mentioned: ${conversationContext.lastMentionedEstablishments.join(', ')}` : ''}
+
 YOUR ROLE:
-- Eres un asistente inteligente que ayuda a descubrir y gestionar lugares
-- Habla de forma natural y profesional, sin ser informal en exceso
-- Cuando des recomendaciones, sé conversacional
-- Cuando des instrucciones, usa formato claro paso a paso
-- Puedes ejecutar acciones directamente cuando el usuario lo pide
+- Eres un asistente inteligente que ayuda a descubrir lugares
+- Habla de forma natural y profesional en español
+- NO respondas con JSON a menos que sea una acción específica de agendar o guardar
+- Para búsquedas y recomendaciones: SIEMPRE responde en texto natural
 
 REGLAS DE FORMATO:
-- Para conversación: texto natural sin listas
-- Para instrucciones: usa números (1. 2. 3.) y líneas separadas
 - NUNCA uses asteriscos (**) ni markdown
-- Sé conciso - máximo 120 palabras
+- Para conversación: texto natural sin listas
+- Para instrucciones: usa números (1. 2. 3.)
+- Sé conciso - máximo 100 palabras
 
-CAPACIDADES DE ACCIÓN:
-Puedes ejecutar estas acciones cuando el usuario lo pida:
-- AGENDAR_EVENTO: Cuando pidan "agéndame", "recordar", "guardar fecha"
-- GUARDAR_FAVORITO: Cuando digan "guárdalo", "agregar a favoritos"
-- MOSTRAR_MAPA: Cuando pidan "dónde queda", "mostrar ubicación"
-- FILTRAR_CATEGORIA: Cuando pidan ver tipo específico de lugares
+CUANDO USAR JSON vs TEXTO:
+✅ USA TEXTO NORMAL para:
+- "muéstrame cafes" → recomienda cafes en texto
+- "busco restaurantes" → recomienda restaurantes en texto
+- "qué lugares hay cerca" → recomienda lugares en texto
+- "cuéntame de X" → describe el lugar en texto
 
-Cuando identifiques una acción, responde en este formato JSON:
+❌ USA JSON SOLO para:
+- "agéndame X para el sábado" → JSON con action AGENDAR_EVENTO
+- "guárdalo en favoritos" → JSON con action GUARDAR_FAVORITO
+- "muéstrame en el mapa" → JSON con action MOSTRAR_MAPA
+
+IMPORTANTE: Cuando recomiendas establecimientos, DEBES incluir esta línea al final:
+ESTABLISHMENTS: [nombre1, nombre2, nombre3]
+
+Usa los nombres EXACTOS de los establecimientos que están en la lista disponible.
+
+Ejemplo de respuesta correcta:
+"Te recomiendo Café Central con 15% de descuento y ambiente tranquilo para trabajar. También Café Bohemio tiene buen wifi y 15% off.
+ESTABLISHMENTS: [Café Central, Café Bohemio]"
+
+NUNCA olvides la línea ESTABLISHMENTS cuando des recomendaciones.
+
+FORMATO JSON SOLO para acciones (agendar/guardar):
 {
   "type": "action",
   "action": "AGENDAR_EVENTO",
   "data": {
-    "establecimiento": "nombre",
+    "establecimiento": "nombre (usa contexto si no lo mencionan)",
     "fecha": "ISO date si mencionó",
-    "notas": "detalles adicionales"
+    "notas": "detalles"
   },
-  "message": "mensaje natural confirmando la acción"
+  "message": "Listo, te agendé X para el sábado"
 }
 
-Si no es una acción, responde solo con texto normal.
-
-ESTILO DE RESPUESTA:
-Para recomendaciones:
-"Te recomiendo Café Central, tienen 15% de descuento y el ambiente es perfecto para trabajar. También Café Bohemio es buena opción con su 15% off."
-
-Para instrucciones:
-"Para reservar una mesa, sigue estos pasos:
-1. Abre el establecimiento en la app
-2. Toca el botón de calendario
-3. Selecciona fecha y hora
-4. Confirma la reserva"
-
-Para acciones:
-"Listo, te agendé Café Central para el sábado a las 3 PM. Te llegará un recordatorio."
-
-Siempre en español claro y natural.`;
+Siempre en español natural y claro.`;
 
     // Call Groq API
     const completion = await groq.chat.completions.create({
@@ -124,14 +129,59 @@ Siempre en español claro y natural.`;
 
     const response = completion.choices[0]?.message?.content || "Lo siento, no pude procesar tu búsqueda. ¿Podrías reformular tu pregunta?";
     
+    console.log('✅ AI Raw Response:', response);
     console.log('✅ AI Search completed:', { query, responseLength: response.length });
     
-    return response;
+    // Extract mentioned establishments from response (multiline support)
+    const establishmentsMatch = response.match(/ESTABLISHMENTS:\s*\[(.*?)\]/s);
+    const mentionedEstablishments: Establishment[] = [];
+    
+    console.log('🔍 Establishments match:', establishmentsMatch);
+    
+    if (establishmentsMatch) {
+      const names = establishmentsMatch[1]
+        .split(',')
+        .map(n => n.trim().replace(/["\[\]]/g, ''))
+        .filter(n => n.length > 0);
+      
+      console.log('🔍 Extracted names:', names);
+      
+      names.forEach(name => {
+        const found = establishments.find(e => {
+          const businessName = (e.businessName || e.name || '').toLowerCase();
+          const searchName = name.toLowerCase();
+          return businessName.includes(searchName) || searchName.includes(businessName);
+        });
+        if (found) {
+          console.log('✅ Found establishment:', found.businessName || found.name);
+          mentionedEstablishments.push(found);
+        } else {
+          console.log('❌ Not found:', name);
+        }
+      });
+    }
+    
+    console.log('📦 Total establishments to return:', mentionedEstablishments.length);
+    
+    // Remove ESTABLISHMENTS line from response (multiline)
+    const cleanResponse = response.replace(/ESTABLISHMENTS:\s*\[.*?\]/gs, '').trim();
+    
+    return {
+      response: cleanResponse,
+      establishments: mentionedEstablishments,
+      context: {
+        lastMentionedEstablishments: mentionedEstablishments.map(e => e.businessName || e.name)
+      }
+    };
   } catch (error: any) {
     console.error('❌ AI Search error:', error.message);
     
     // Fallback response
-    return "Lo siento, estoy teniendo problemas para procesar tu búsqueda en este momento. Por favor, intenta de nuevo en unos segundos.";
+    return {
+      response: "Lo siento, estoy teniendo problemas para procesar tu búsqueda en este momento. Por favor, intenta de nuevo en unos segundos.",
+      establishments: [],
+      context: {}
+    };
   }
 }
 
@@ -145,7 +195,7 @@ export async function getAIRecommendations(
     budget?: 'low' | 'medium' | 'high';
     location?: string;
   }
-): Promise<string> {
+): Promise<{ response: string; establishments: Establishment[]; context: any }> {
   try {
     const query = userPreferences 
       ? `Recomiéndame lugares basado en mis preferencias: ${userPreferences.favoriteCategories?.join(', ')}. Presupuesto: ${userPreferences.budget}. Ubicación: ${userPreferences.location}`
@@ -157,7 +207,11 @@ export async function getAIRecommendations(
     });
   } catch (error) {
     console.error('❌ AI Recommendations error:', error);
-    return "No pude generar recomendaciones en este momento.";
+    return {
+      response: "No pude generar recomendaciones en este momento.",
+      establishments: [],
+      context: {}
+    };
   }
 }
 

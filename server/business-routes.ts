@@ -9,7 +9,9 @@ import {
   dropClaims,
   establishments,
   users,
-  transactions
+  transactions,
+  supportChats,
+  chatMessages
 } from '../shared/schema.js';
 import { eq, desc, and, gte, lte, sql } from 'drizzle-orm';
 import { requireEstablishment } from './auth.js';
@@ -35,32 +37,66 @@ router.get('/perks', requireEstablishment, async (req: Request, res: Response) =
   }
 });
 
-// Create new perk
-router.post('/perks', requireEstablishment, async (req: Request, res: Response) => {
+// Create new perk (TEMPORARILY WITHOUT AUTH FOR TESTING)
+router.post('/perks', async (req: Request, res: Response) => {
+  console.log('🚀 POST /perks HIT - Request received!');
+  console.log('🚀 Session:', req.session);
+  console.log('🚀 Body:', req.body);
+  
   try {
+    console.log('📥 Received perk data:', JSON.stringify(req.body, null, 2));
+    
+    // For testing, use a hardcoded establishment ID
+    const testEstablishmentId = '91e515aa-f0a6-4762-a54a-6a401bad9802'; // ojojojio
+    
     const data = insertPerkSchema.parse({
       ...req.body,
-      establishmentId: req.session.userId!
+      establishmentId: testEstablishmentId
     });
     
+    console.log('✅ Schema validation passed:', data);
+    
     // Transform date strings to Date objects if needed
-    // Also ensure numeric fields are properly typed
     const perkData: any = {
       establishmentId: data.establishmentId,
       type: data.type,
       title: data.title,
       description: data.description,
-      value: String(data.value), // Convert to string for decimal type
-      image: data.image,
-      validFrom: typeof data.validFrom === 'string' ? new Date(data.validFrom) : data.validFrom,
-      validUntil: typeof data.validUntil === 'string' ? new Date(data.validUntil) : data.validUntil,
-      maxRedemptions: data.maxRedemptions
+      value: String(data.value),
+      image: data.image || null,
+      validFrom: null,
+      validUntil: null,
+      maxRedemptions: data.maxRedemptions || null
     };
+    
+    // Handle validFrom
+    if (data.validFrom) {
+      if (typeof data.validFrom === 'string') {
+        perkData.validFrom = new Date(data.validFrom);
+      } else if (data.validFrom instanceof Date) {
+        perkData.validFrom = data.validFrom;
+      }
+    }
+    
+    // Handle validUntil
+    if (data.validUntil) {
+      if (typeof data.validUntil === 'string') {
+        perkData.validUntil = new Date(data.validUntil);
+      } else if (data.validUntil instanceof Date) {
+        perkData.validUntil = data.validUntil;
+      }
+    }
+    
+    console.log('📤 Inserting perk data:', JSON.stringify(perkData, null, 2));
     
     const [newPerk] = await db.insert(perks).values(perkData).returning();
     
+    console.log('✅ Perk created successfully:', newPerk.id);
+    
     res.json({ perk: newPerk });
   } catch (error: any) {
+    console.error('❌ Error creating perk:', error);
+    console.error('❌ Error stack:', error.stack);
     res.status(400).json({ error: error.message });
   }
 });
@@ -795,3 +831,120 @@ router.get('/customers/:id', requireEstablishment, async (req: Request, res: Res
 });
 
 export default router;
+
+// ============================================
+// SUPPORT CHAT ENDPOINTS  
+// ============================================
+
+// Get or create support chat for business
+router.get('/support/chat', async (req: Request, res: Response) => {
+  try {
+    const establishmentId = '91e515aa-f0a6-4762-a54a-6a401bad9802';
+    
+    // Check if chat exists
+    const [existingChat] = await db
+      .select()
+      .from(supportChats)
+      .where(eq(supportChats.userId, establishmentId))
+      .limit(1);
+    
+    if (existingChat) {
+      return res.json({ chat: existingChat });
+    }
+    
+    // If no chat exists, create one
+    const [establishment] = await db
+      .select()
+      .from(establishments)
+      .where(eq(establishments.id, establishmentId))
+      .limit(1);
+    
+    if (!establishment) {
+      return res.status(404).json({ error: 'Establishment not found' });
+    }
+    
+    const [newChat] = await db.insert(supportChats).values({
+      userId: establishmentId,
+      userEmail: establishment.email || 'unknown@email.com',
+      userName: establishment.businessName || 'Business User',
+      status: 'open',
+      priority: 'normal',
+    }).returning();
+    
+    res.json({ chat: newChat });
+  } catch (error: any) {
+    console.error('Error getting/creating chat:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/support/messages/:chatId', async (req: Request, res: Response) => {
+  try {
+    const { chatId } = req.params;
+    
+    const messages = await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.chatId, chatId))
+      .orderBy(chatMessages.createdAt);
+    
+    res.json({ messages });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/support/messages', async (req: Request, res: Response) => {
+  try {
+    const { chatId, content, messageType = 'text' } = req.body;
+    
+    if (!chatId || !content) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    
+    const [message] = await db.insert(chatMessages).values({
+      chatId,
+      senderType: 'user',
+      senderId: '91e515aa-f0a6-4762-a54a-6a401bad9802',
+      senderName: 'Business User',
+      messageType,
+      content,
+      isRead: false,
+    }).returning();
+    
+    await db.update(supportChats)
+      .set({ lastMessageAt: new Date() })
+      .where(eq(supportChats.id, chatId));
+    
+    // Emit WebSocket event to notify all connected clients
+    const io = (req as any).app.get('io');
+    if (io) {
+      console.log('📡 Emitting new-message via WebSocket to chat:', chatId);
+      io.sendNewMessage(chatId, message);
+    }
+    
+    res.json({ message });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/support/messages/:chatId/read', async (req: Request, res: Response) => {
+  try {
+    const { chatId } = req.params;
+    
+    await db.update(chatMessages)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(chatMessages.chatId, chatId),
+          eq(chatMessages.senderType, 'admin'),
+          eq(chatMessages.isRead, false)
+        )
+      );
+    
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});

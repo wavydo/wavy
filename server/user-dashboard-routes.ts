@@ -32,7 +32,9 @@ router.get('/dashboard/user-data', async (req, res) => {
       balance: user.balance,
       balanceParsed: parseFloat(user.balance || '0'),
       points: user.points,
-      level: user.level
+      level: user.level,
+      userState: user.userState,
+      accountType: user.accountType
     });
 
     // Check if account is suspended
@@ -221,6 +223,8 @@ router.get('/dashboard/user-data', async (req, res) => {
         level: user.level || 'member',
         totalSpent: parseFloat(user.totalSpent || '0'),
         monthlySpent: parseFloat(user.monthlySpent || '0'),
+        userState: user.userState || 'pending',
+        accountType: user.accountType || 'user',
       },
       monthlyStats: monthlyStats || {
         placesTapped: 0,

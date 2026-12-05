@@ -11,7 +11,7 @@ const router = Router();
 // ============================================
 router.post('/ai/search', async (req: Request, res: Response) => {
   try {
-    const { query, userContext } = req.body;
+    const { query, userContext, conversationContext } = req.body;
 
     if (!query || typeof query !== 'string') {
       return res.status(400).json({
@@ -20,7 +20,7 @@ router.post('/ai/search', async (req: Request, res: Response) => {
       });
     }
 
-    console.log('🤖 AI Search request:', { query, hasContext: !!userContext });
+    console.log('🤖 AI Search request:', { query, hasContext: !!userContext, hasConversation: !!conversationContext });
 
     // Fetch all active establishments
     const allEstablishments = await db
@@ -30,19 +30,26 @@ router.post('/ai/search', async (req: Request, res: Response) => {
       .limit(50); // Limit to avoid token overflow
 
     // Call AI service
-    const response = await aiSearchAssistant(
+    const aiResult = await aiSearchAssistant(
       query,
       allEstablishments as any[],
-      userContext
+      userContext,
+      conversationContext
     );
+
+    console.log('📤 Sending to mobile:', {
+      responseLength: aiResult.response.length,
+      establishmentsCount: aiResult.establishments.length,
+      hasContext: !!aiResult.context
+    });
 
     // Check if response is an action (JSON format)
     let actionData = null;
-    let message = response;
+    let message = aiResult.response;
     
     try {
       // Try to parse as JSON to detect actions
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
+      const jsonMatch = message.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         if (parsed.type === 'action') {
@@ -57,6 +64,8 @@ router.post('/ai/search', async (req: Request, res: Response) => {
     res.json({
       success: true,
       response: message,
+      establishments: aiResult.establishments || [],
+      context: aiResult.context || {},
       action: actionData ? {
         type: actionData.action,
         data: actionData.data

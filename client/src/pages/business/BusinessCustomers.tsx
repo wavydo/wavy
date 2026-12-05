@@ -11,7 +11,7 @@ export default function BusinessCustomers() {
   const { data: customersData, isLoading, error } = useQuery({
     queryKey: ['businessCustomers'],
     queryFn: async () => {
-      const res = await fetch('/api/business/customers', { credentials: 'include' });
+      const res = await fetch('/api/merchant/customers', { credentials: 'include' });
       if (res.status === 401 || res.status === 403) {
         setLocation('/auth');
         throw new Error('Unauthorized');
@@ -109,6 +109,28 @@ export default function BusinessCustomers() {
   return (
     <BusinessLayout activeSection="customers">
       <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
         .editorial-header {
             display: flex;
             align-items: flex-start;
@@ -116,6 +138,7 @@ export default function BusinessCustomers() {
             margin-bottom: 40px;
             padding-bottom: 32px;
             border-bottom: 1px solid var(--border);
+            animation: slideIn 0.3s ease;
         }
 
         .section-number {
@@ -178,10 +201,23 @@ export default function BusinessCustomers() {
         }
 
         .stat-card {
-            background: #ffffff;
+            background: #f8f9fa;
             padding: 20px;
             border-radius: 12px;
             border: 1px solid var(--border);
+            animation: fadeIn 0.5s ease;
+            animation-fill-mode: both;
+            transition: all 200ms ease;
+        }
+
+        .stat-card:nth-child(1) { animation-delay: 0.1s; }
+        .stat-card:nth-child(2) { animation-delay: 0.15s; }
+        .stat-card:nth-child(3) { animation-delay: 0.2s; }
+        .stat-card:nth-child(4) { animation-delay: 0.25s; }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
         }
 
         .stat-label {
@@ -225,10 +261,13 @@ export default function BusinessCustomers() {
         }
 
         .customer-table {
-            background: #ffffff;
+            background: #f8f9fa;
             border-radius: 16px;
             border: 1px solid var(--border);
             overflow: hidden;
+            animation: fadeIn 0.6s ease;
+            animation-delay: 0.3s;
+            animation-fill-mode: both;
         }
 
         .table-header {
@@ -354,7 +393,7 @@ export default function BusinessCustomers() {
       `}</style>
 
       <div className="editorial-header">
-        <span className="section-number">03</span>
+        <span className="section-number">05</span>
         <div className="header-content">
           <h1 className="section-title">Customers</h1>
           <p className="section-description">View and manage your Wavy members</p>

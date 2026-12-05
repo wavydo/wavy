@@ -391,12 +391,12 @@
 }
 
 .message-avatar.user {
-  background: #6366f1 !important;
+  background: #1a1a1a !important;
 }
 
 .message-avatar.admin {
-  background: #ffffff !important;
-  border: 2px solid #e5e7eb !important;
+  background: #1a1a1a !important;
+  border: none !important;
 }
 
 .tapp-support-message-bubble {

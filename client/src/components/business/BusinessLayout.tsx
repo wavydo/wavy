@@ -32,12 +32,15 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
   }, []);
 
   const { data: businessData } = useQuery({
-    queryKey: ['businessUser'],
+    queryKey: ['merchantDashboard'],
     queryFn: async () => {
-      const res = await fetch('/api/user', { credentials: 'include' });
+      const res = await fetch('/api/merchant/dashboard', { credentials: 'include' });
       if (!res.ok) throw new Error('Not authenticated');
       return res.json();
-    }
+    },
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 300000, // Cache for 5 minutes
   });
 
   const handleLogout = async () => {
@@ -83,7 +86,7 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
         }
 
         body {
-            background: #f8f9fa;
+            background: #ffffff;
             font-family: 'Inter', -apple-system, sans-serif;
         }
 
@@ -138,8 +141,8 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             --font-inter: 'Inter', -apple-system, sans-serif;
             --ink: #0e1116;
             --muted: #5b6472;
-            --surface: #ffffff;
-            --bg: #f8f9fa;
+            --surface: #f8f9fa;
+            --bg: #ffffff;
             --text-grey: #a1a3af;
             --border: rgba(15, 23, 42, 0.08);
             --success: #10b981;
@@ -177,7 +180,7 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             width: 280px;
             height: 100%;
             background: #ffffff;
-            border-right: 1px solid var(--border);
+            border-right: 1px solid rgba(0, 0, 0, 0.04);
             display: flex;
             flex-direction: column;
             overflow-y: auto;
@@ -189,34 +192,18 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 28px 20px 20px;
-            border-bottom: 1px solid var(--border);
+            padding: 32px 20px;
+            border-bottom: none;
         }
 
         .logo img {
-            width: 48px;
-            height: 48px;
-        }
-
-        .business-info {
-            padding: 16px 20px;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .business-name {
-            display: block;
-            font-size: 14px;
-            font-weight: 500;
-            color: var(--ink);
-            text-align: center;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            width: 120px;
+            height: 120px;
         }
 
         .nav_links {
             flex: 1;
-            padding: 10px 12px;
+            padding: 10px 16px 10px 12px;
         }
 
         .nav_link {
@@ -225,6 +212,7 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             gap: 12px;
             padding: 12px 16px;
             margin-bottom: 4px;
+            margin-right: 12px;
             border-radius: 10px;
             color: var(--muted);
             font-size: 14px;
@@ -232,7 +220,7 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             transition: all 180ms ease;
             cursor: pointer;
             background: transparent;
-            width: 100%;
+            width: calc(100% - 12px);
             text-align: left;
         }
 
@@ -261,56 +249,12 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
             color: var(--text-grey);
         }
 
-        .life_cover_offer {
-            margin: 20px 12px;
-            padding: 20px 16px;
-            background: rgba(14, 17, 22, 0.02);
-            border-radius: 16px;
-            text-align: center;
-        }
-
-        .life_cover_offer img {
-            width: 100px;
-            height: 100px;
-            margin-bottom: 12px;
-        }
-
-        .life_cover_text .title {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--ink);
-            margin-bottom: 6px;
-        }
-
-        .life_cover_text .desc {
-            font-size: 12px;
-            color: var(--muted);
-            line-height: 1.5;
-            margin-bottom: 12px;
-        }
-
-        .life_cover_offer a {
-            display: inline-block;
-            padding: 10px 20px;
-            background: var(--ink);
-            color: #ffffff;
-            border-radius: 999px;
-            font-size: 13px;
-            font-weight: 600;
-            transition: all 180ms ease;
-        }
-
-        .life_cover_offer a:hover {
-            background: #1a1f28;
-            transform: translateY(-1px);
-        }
-
         .profile {
             padding: 16px 20px 20px;
             display: flex;
             align-items: center;
             gap: 12px;
-            border-top: 1px solid var(--border);
+            border-top: none;
         }
 
         .profile img {
@@ -435,8 +379,8 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
               src="/roko.png?v=1" 
               alt="Wavy" 
               style={{ 
-                width: '48px', 
-                height: '48px',
+                width: '120px', 
+                height: '120px',
                 objectFit: 'contain'
               }}
               onError={(e) => {
@@ -444,9 +388,6 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
                 (e.target as HTMLImageElement).style.display = 'none';
               }}
             />
-          </div>
-          <div className="business-info">
-            <span className="business-name">{businessData?.establishment?.businessName || 'Business'}</span>
           </div>
 
           <div className="nav_links">
@@ -487,6 +428,28 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
                 <line x1="3" y1="10" x2="21" y2="10"/>
               </svg>
               <span>Events</span>
+            </button>
+
+            <button 
+              onClick={() => setLocation('/business/campaigns')} 
+              className={`nav_link ${activeSection === 'campaigns' ? 'active' : ''}`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+              <span>Campaigns</span>
+            </button>
+
+            <button 
+              onClick={() => setLocation('/business/devices')} 
+              className={`nav_link ${activeSection === 'devices' ? 'active' : ''}`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                <line x1="12" y1="18" x2="12.01" y2="18"/>
+              </svg>
+              <span>Devices</span>
             </button>
 
             <div className="nav-section-title">Customers</div>
@@ -538,15 +501,6 @@ export default function BusinessLayout({ children, activeSection }: BusinessLayo
               </svg>
               <span>Configuración</span>
             </button>
-          </div>
-
-          <div className="life_cover_offer">
-            <img src="https://raw.githubusercontent.com/shyamtala003/finance_dashboard/%40sjtala/images/women.svg" alt="" />
-            <div className="life_cover_text">
-              <p className="title">¿Quieres ser Partner?</p>
-              <p className="desc">Únete a la red de Wavy y ofrece beneficios exclusivos a miles de usuarios</p>
-            </div>
-            <a href="#">Solicitar</a>
           </div>
 
           <div className="profile">

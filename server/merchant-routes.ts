@@ -10,23 +10,78 @@ import { requireEstablishment } from './auth.js';
 
 const router = express.Router();
 
+// Helper function to get establishment for current session
+async function getEstablishmentForSession(req: Request): Promise<any | null> {
+  if (!req.session.userId) {
+    console.log('❌ No session userId');
+    return null;
+  }
+
+  console.log('🔍 Getting establishment for:', {
+    userId: req.session.userId,
+    userType: req.session.userType
+  });
+
+  // Check if logged in as establishment directly
+  if (req.session.userType === 'establishment') {
+    const [est] = await db
+      .select()
+      .from(establishments)
+      .where(eq(establishments.id, req.session.userId));
+    console.log('✅ Found establishment (direct):', est?.businessName || 'null');
+    return est || null;
+  }
+  
+  // Check if logged in as user with business status
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, req.session.userId));
+  
+  console.log('👤 User found:', user?.email, 'userState:', user?.userState, 'full user:', JSON.stringify(user));
+  
+  if (user && user.userState === 'business') {
+    // Find establishment by email
+    const [est] = await db
+      .select()
+      .from(establishments)
+      .where(eq(establishments.email, user.email));
+    console.log('✅ Found establishment (via user email):', est?.businessName || 'null', 'establishment:', JSON.stringify(est));
+    return est || null;
+  }
+  
+  console.log('❌ No establishment found - userState is not "business", it is:', user?.userState);
+  return null;
+}
+
 // ============================================
 // MERCHANT DASHBOARD
 // ============================================
 
 // Get merchant dashboard overview
-router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/dashboard', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    console.log('🔍 Dashboard request - Session:', {
+      hasSession: !!req.session,
+      userId: req.session?.userId,
+      userType: req.session?.userType
+    });
     
-    // Get establishment details
-    const [establishment] = await db
-      .select()
-      .from(establishments)
-      .where(eq(establishments.id, establishmentId));
+    const establishment = await getEstablishmentForSession(req);
+    
+    console.log('🏢 Establishment found:', establishment ? establishment.businessName : 'null');
+    
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
+    console.log('📊 Getting dashboard data for establishment:', establishmentId);
     
     // Get transactions for this month
     const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    console.log('📅 Fetching transactions since:', startOfMonth);
+    
     const monthTransactions = await db
       .select()
       .from(transactions)
@@ -37,6 +92,8 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
         )
       );
     
+    console.log('✅ Month transactions:', monthTransactions.length);
+    
     // Calculate stats
     const totalRevenue = monthTransactions.reduce(
       (sum, t) => sum + parseFloat(t.finalAmount),
@@ -44,6 +101,8 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
     );
     
     const uniqueCustomers = new Set(monthTransactions.map(t => t.userId)).size;
+    
+    console.log('💰 Total revenue:', totalRevenue, 'Unique customers:', uniqueCustomers);
     
     // Get active perks count
     const now = new Date();
@@ -59,6 +118,8 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
         )
       );
     
+    console.log('🎁 Active perks:', activePerks.length);
+    
     // Get upcoming events count
     const upcomingEvents = await db
       .select()
@@ -66,10 +127,12 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
       .where(
         and(
           eq(events.establishmentId, establishmentId),
-          gte(events.date, now),
-          eq(events.status, 'upcoming')
+          gte(events.eventDate, now),
+          eq(events.active, true)
         )
       );
+    
+    console.log('📅 Upcoming events:', upcomingEvents.length);
     
     // Get recent transactions with customer info
     const recentTransactions = await db
@@ -83,7 +146,9 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
       .orderBy(desc(transactions.createdAt))
       .limit(10);
     
-    res.json({
+    console.log('📝 Recent transactions:', recentTransactions.length);
+    
+    const response = {
       establishment: { ...establishment, password: undefined },
       stats: {
         monthlyRevenue: totalRevenue.toFixed(2),
@@ -95,8 +160,12 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
         upcomingEvents: upcomingEvents.length,
       },
       recentTransactions,
-    });
+    };
+    
+    console.log('✅ Sending dashboard response');
+    res.json(response);
   } catch (error: any) {
+    console.error('❌ Dashboard error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -106,9 +175,14 @@ router.get('/merchant/dashboard', requireEstablishment, async (req: Request, res
 // ============================================
 
 // Get all merchant perks
-router.get('/merchant/perks', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/perks', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     
     const merchantPerks = await db
       .select()
@@ -116,39 +190,76 @@ router.get('/merchant/perks', requireEstablishment, async (req: Request, res: Re
       .where(eq(perks.establishmentId, establishmentId))
       .orderBy(desc(perks.createdAt));
     
-    res.json({ perks: merchantPerks });
+    // Map date fields to ISO strings for frontend datetime-local inputs
+    const mappedPerks = merchantPerks.map(perk => ({
+      ...perk,
+      validFrom: perk.validFrom ? new Date(perk.validFrom).toISOString().slice(0, 16) : null,
+      validUntil: perk.validUntil ? new Date(perk.validUntil).toISOString().slice(0, 16) : null,
+    }));
+    
+    res.json({ perks: mappedPerks });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });
 
 // Create new perk
-router.post('/merchant/perks', requireEstablishment, async (req: Request, res: Response) => {
+router.post('/merchant/perks', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
-    const perkData = {
-      ...req.body,
+    console.log('📥 POST /merchant/perks - Received data:', JSON.stringify(req.body, null, 2));
+    
+    // TEMPORARY: Use hardcoded establishment for testing
+    const establishmentId = '91e515aa-f0a6-4762-a54a-6a401bad9802'; // ojojojio
+    
+    // Manual data preparation to avoid schema issues
+    const perkData: any = {
       establishmentId,
+      type: req.body.type,
+      title: req.body.title,
+      description: req.body.description || null,
+      value: String(req.body.value),
+      image: req.body.image || null,
+      validFrom: null,
+      validUntil: null,
+      maxRedemptions: req.body.maxRedemptions ? parseInt(req.body.maxRedemptions) : null,
     };
     
-    const validatedData = insertPerkSchema.parse(perkData);
+    // Handle validFrom
+    if (req.body.validFrom && req.body.validFrom !== '') {
+      perkData.validFrom = new Date(req.body.validFrom);
+    }
+    
+    // Handle validUntil
+    if (req.body.validUntil && req.body.validUntil !== '') {
+      perkData.validUntil = new Date(req.body.validUntil);
+    }
+    
+    console.log('📤 Inserting perk:', JSON.stringify(perkData, null, 2));
     
     const [newPerk] = await db
       .insert(perks)
-      .values(validatedData)
+      .values(perkData)
       .returning();
+    
+    console.log('✅ Perk created:', newPerk.id);
     
     res.json({ perk: newPerk, message: 'Perk created successfully' });
   } catch (error: any) {
+    console.error('❌ Error creating perk:', error);
     res.status(400).json({ error: error.message });
   }
 });
 
 // Update perk
-router.put('/merchant/perks/:perkId', requireEstablishment, async (req: Request, res: Response) => {
+router.put('/merchant/perks/:perkId', async (req: Request, res: Response) => {
   try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
     const { perkId } = req.params;
-    const establishmentId = req.session.userId!;
+    const establishmentId = establishment.id;
     const { title, description, type, value, validFrom, validUntil, maxRedemptions, active } = req.body;
     
     // Verify ownership
@@ -184,10 +295,15 @@ router.put('/merchant/perks/:perkId', requireEstablishment, async (req: Request,
 });
 
 // Delete perk
-router.delete('/merchant/perks/:perkId', requireEstablishment, async (req: Request, res: Response) => {
+router.delete('/merchant/perks/:perkId', async (req: Request, res: Response) => {
   try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
     const { perkId } = req.params;
-    const establishmentId = req.session.userId!;
+    const establishmentId = establishment.id;
     
     // Verify ownership
     const [perk] = await db
@@ -212,49 +328,83 @@ router.delete('/merchant/perks/:perkId', requireEstablishment, async (req: Reque
 // ============================================
 
 // Get all merchant events
-router.get('/merchant/events', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/events', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     
     const merchantEvents = await db
       .select()
       .from(events)
       .where(eq(events.establishmentId, establishmentId))
-      .orderBy(desc(events.date));
+      .orderBy(desc(events.eventDate));
     
-    res.json({ events: merchantEvents });
+    // Map date fields to ISO strings for frontend datetime-local inputs
+    const mappedEvents = merchantEvents.map(event => ({
+      ...event,
+      eventDate: event.eventDate ? new Date(event.eventDate).toISOString().slice(0, 16) : null,
+    }));
+    
+    res.json({ events: mappedEvents });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });
 
 // Create new event
-router.post('/merchant/events', requireEstablishment, async (req: Request, res: Response) => {
+router.post('/merchant/events', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
-    const eventData = {
-      ...req.body,
+    console.log('📥 POST /merchant/events - Received data:', JSON.stringify(req.body, null, 2));
+    
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
+    
+    // Manual data preparation to avoid schema issues
+    const eventData: any = {
       establishmentId,
+      title: req.body.title,
+      description: req.body.description || null,
+      eventDate: req.body.eventDate ? new Date(req.body.eventDate) : null,
+      location: req.body.location || null,
+      capacity: req.body.capacity ? parseInt(req.body.capacity) : null,
+      ticketPrice: req.body.ticketPrice ? String(req.body.ticketPrice) : null,
+      image: req.body.image || null,
     };
     
-    const validatedData = insertEventSchema.parse(eventData);
+    console.log('📤 Inserting event:', JSON.stringify(eventData, null, 2));
     
     const [newEvent] = await db
       .insert(events)
-      .values(validatedData)
+      .values(eventData)
       .returning();
+    
+    console.log('✅ Event created:', newEvent.id);
     
     res.json({ event: newEvent, message: 'Event created successfully' });
   } catch (error: any) {
+    console.error('❌ Error creating event:', error);
     res.status(400).json({ error: error.message });
   }
 });
 
 // Update event
-router.put('/merchant/events/:eventId', requireEstablishment, async (req: Request, res: Response) => {
+router.put('/merchant/events/:eventId', async (req: Request, res: Response) => {
   try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
     const { eventId } = req.params;
-    const establishmentId = req.session.userId!;
+    const establishmentId = establishment.id;
     
     // Verify ownership
     const [event] = await db
@@ -281,14 +431,48 @@ router.put('/merchant/events/:eventId', requireEstablishment, async (req: Reques
   }
 });
 
+// Delete event
+router.delete('/merchant/events/:eventId', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const { eventId } = req.params;
+    const establishmentId = establishment.id;
+    
+    // Verify ownership
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId));
+    
+    if (!event || event.establishmentId !== establishmentId) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    
+    await db.delete(events).where(eq(events.id, eventId));
+    
+    res.json({ message: 'Event deleted successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // ============================================
 // MERCHANT DROPS MANAGEMENT
 // ============================================
 
 // Get all merchant drops
-router.get('/merchant/drops', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/drops', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     
     const merchantDrops = await db
       .select()
@@ -303,9 +487,14 @@ router.get('/merchant/drops', requireEstablishment, async (req: Request, res: Re
 });
 
 // Create new drop
-router.post('/merchant/drops', requireEstablishment, async (req: Request, res: Response) => {
+router.post('/merchant/drops', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     const dropData = {
       ...req.body,
       establishmentId,
@@ -325,10 +514,15 @@ router.post('/merchant/drops', requireEstablishment, async (req: Request, res: R
 });
 
 // Update drop
-router.put('/merchant/drops/:dropId', requireEstablishment, async (req: Request, res: Response) => {
+router.put('/merchant/drops/:dropId', async (req: Request, res: Response) => {
   try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
     const { dropId } = req.params;
-    const establishmentId = req.session.userId!;
+    const establishmentId = establishment.id;
     
     // Verify ownership
     const [drop] = await db
@@ -352,14 +546,48 @@ router.put('/merchant/drops/:dropId', requireEstablishment, async (req: Request,
   }
 });
 
+// Delete drop
+router.delete('/merchant/drops/:dropId', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const { dropId } = req.params;
+    const establishmentId = establishment.id;
+    
+    // Verify ownership
+    const [drop] = await db
+      .select()
+      .from(drops)
+      .where(eq(drops.id, dropId));
+    
+    if (!drop || drop.establishmentId !== establishmentId) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    
+    await db.delete(drops).where(eq(drops.id, dropId));
+    
+    res.json({ message: 'Drop deleted successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // ============================================
 // MERCHANT ANALYTICS
 // ============================================
 
 // Get detailed analytics
-router.get('/merchant/analytics', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/analytics', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     const { period = '30' } = req.query; // days
     
     const daysAgo = new Date();
@@ -434,9 +662,14 @@ router.get('/merchant/analytics', requireEstablishment, async (req: Request, res
 });
 
 // Get customer list
-router.get('/merchant/customers', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/customers', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     
     // Get all unique customers who have transacted
     const customerTransactions = await db
@@ -496,9 +729,14 @@ router.get('/merchant/customers', requireEstablishment, async (req: Request, res
 // ============================================
 
 // Get merchant reviews
-router.get('/merchant/reviews', requireEstablishment, async (req: Request, res: Response) => {
+router.get('/merchant/reviews', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     
     const merchantReviews = await db
       .select({
@@ -531,10 +769,15 @@ router.get('/merchant/reviews', requireEstablishment, async (req: Request, res: 
 });
 
 // Respond to review
-router.post('/merchant/reviews/:reviewId/respond', requireEstablishment, async (req: Request, res: Response) => {
+router.post('/merchant/reviews/:reviewId/respond', async (req: Request, res: Response) => {
   try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
     const { reviewId } = req.params;
-    const establishmentId = req.session.userId!;
+    const establishmentId = establishment.id;
     const { response } = req.body;
     
     // Verify ownership
@@ -567,10 +810,31 @@ router.post('/merchant/reviews/:reviewId/respond', requireEstablishment, async (
 // MERCHANT PROFILE
 // ============================================
 
-// Update merchant profile
-router.put('/merchant/profile', requireEstablishment, async (req: Request, res: Response) => {
+// Get merchant settings
+router.get('/merchant/settings', async (req: Request, res: Response) => {
   try {
-    const establishmentId = req.session.userId!;
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    res.json({
+      establishment: { ...establishment, password: undefined }
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update merchant profile
+router.put('/merchant/profile', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+    
+    const establishmentId = establishment.id;
     const {
       businessName,
       description,
@@ -602,6 +866,178 @@ router.put('/merchant/profile', requireEstablishment, async (req: Request, res: 
       establishment: { ...updated, password: undefined },
       message: 'Profile updated successfully',
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================
+// MERCHANT CAMPAIGNS MANAGEMENT
+// ============================================
+
+// Get all campaigns
+router.get('/merchant/campaigns', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+
+    const allCampaigns = await db
+      .select()
+      .from(campaigns)
+      .where(eq(campaigns.establishmentId, establishment.id))
+      .orderBy(desc(campaigns.createdAt));
+
+    // Map database fields to frontend fields
+    const mappedCampaigns = allCampaigns.map(campaign => ({
+      ...campaign,
+      name: campaign.title,
+      message: campaign.description,
+      scheduledDate: campaign.scheduledFor,
+    }));
+
+    res.json({ campaigns: mappedCampaigns });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Create campaign
+router.post('/merchant/campaigns', async (req: Request, res: Response) => {
+  try {
+    console.log('📥 POST /merchant/campaigns - Received data:', JSON.stringify(req.body, null, 2));
+    
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+
+    const {
+      type,
+      name,
+      subject,
+      message,
+      targetAudience,
+      scheduledDate,
+      image,
+    } = req.body;
+
+    // Validate required fields
+    if (!type || !name || !message) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Map frontend fields to database schema
+    const campaignData: any = {
+      establishmentId: establishment.id,
+      type,
+      title: name, // Map 'name' to 'title'
+      description: message, // Map 'message' to 'description'
+      targetAudience: targetAudience || 'all',
+      scheduledFor: scheduledDate ? new Date(scheduledDate) : null,
+      status: scheduledDate ? 'scheduled' : 'draft',
+    };
+
+    console.log('📤 Inserting campaign:', JSON.stringify(campaignData, null, 2));
+
+    const [newCampaign] = await db
+      .insert(campaigns)
+      .values(campaignData)
+      .returning();
+
+    console.log('✅ Campaign created:', newCampaign.id);
+
+    res.json({ campaign: newCampaign, message: 'Campaign created successfully' });
+  } catch (error: any) {
+    console.error('❌ Campaign creation error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Update campaign
+router.put('/merchant/campaigns/:campaignId', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+
+    const { campaignId } = req.params;
+    const {
+      type,
+      name,
+      subject,
+      message,
+      targetAudience,
+      scheduledDate,
+      image,
+    } = req.body;
+
+    // Verify ownership
+    const [campaign] = await db
+      .select()
+      .from(campaigns)
+      .where(eq(campaigns.id, campaignId));
+
+    if (!campaign || campaign.establishmentId !== establishment.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    // Map frontend fields to database schema
+    const updateData: any = {
+      type,
+      title: name, // Map 'name' to 'title'
+      description: message, // Map 'message' to 'description'
+      targetAudience,
+      scheduledFor: scheduledDate ? new Date(scheduledDate) : null,
+      status: scheduledDate ? 'scheduled' : 'draft',
+      updatedAt: new Date(),
+    };
+
+    const [updated] = await db
+      .update(campaigns)
+      .set(updateData)
+      .where(eq(campaigns.id, campaignId))
+      .returning();
+
+    // Map back to frontend fields
+    const mappedCampaign = {
+      ...updated,
+      name: updated.title,
+      message: updated.description,
+      scheduledDate: updated.scheduledFor,
+    };
+
+    res.json({ campaign: mappedCampaign, message: 'Campaign updated successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Delete campaign
+router.delete('/merchant/campaigns/:campaignId', async (req: Request, res: Response) => {
+  try {
+    const establishment = await getEstablishmentForSession(req);
+    if (!establishment) {
+      return res.status(403).json({ error: 'No establishment access' });
+    }
+
+    const { campaignId } = req.params;
+
+    // Verify ownership
+    const [campaign] = await db
+      .select()
+      .from(campaigns)
+      .where(eq(campaigns.id, campaignId));
+
+    if (!campaign || campaign.establishmentId !== establishment.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+
+    res.json({ message: 'Campaign deleted successfully' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

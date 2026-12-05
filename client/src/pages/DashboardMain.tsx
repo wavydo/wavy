@@ -10,6 +10,8 @@ interface UserData {
   accountNumber: string;
   points: number;
   level: string;
+  userState?: string;
+  accountType?: string;
 }
 
 export default function DashboardMain() {
@@ -32,6 +34,31 @@ export default function DashboardMain() {
             window.location.href = '/account-suspended';
             return;
           }
+          
+          // Check both snake_case and camelCase for compatibility
+          const userState = data.user.userState || data.user.user_state;
+          const accountType = data.user.accountType || data.user.account_type;
+          
+          console.log('Dashboard check - userState:', userState, 'accountType:', accountType);
+          
+          // Check if user needs onboarding
+          if (userState === 'pending') {
+            window.location.href = '/onboarding';
+            return;
+          }
+          
+          // Check if business application is pending approval
+          if (userState === 'standby') {
+            window.location.href = '/application-pending';
+            return;
+          }
+          
+          // Check if business user trying to access user dashboard
+          if (accountType === 'establishment' && userState === 'business') {
+            window.location.href = '/business/overview';
+            return;
+          }
+          
           setUserData(data.user);
         } else {
           if (response.status === 401 || response.status === 403) {

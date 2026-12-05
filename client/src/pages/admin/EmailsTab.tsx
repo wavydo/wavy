@@ -276,18 +276,20 @@ export default function EmailsTab() {
           <button
             onClick={fetchEmails}
             style={{
-              padding: '10px 16px',
+              padding: '12px 32px',
               background: 'white',
               border: '1px solid #e0e0e0',
               borderRadius: '6px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '8px',
               color: '#333',
               fontSize: '14px',
               fontWeight: 500,
-              transition: 'all 0.2s'
+              transition: 'all 0.2s',
+              minWidth: '160px',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = '#f5f5f5';
@@ -304,24 +306,26 @@ export default function EmailsTab() {
           <button
             onClick={() => setShowCompose(true)}
             style={{
-              padding: '10px 20px',
-              background: '#6366f1',
+              padding: '12px 32px',
+              background: '#1a1a1a',
               color: 'white',
               border: 'none',
               borderRadius: '6px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '8px',
               fontSize: '14px',
               fontWeight: 600,
-              transition: 'all 0.2s'
+              transition: 'all 0.2s',
+              minWidth: '180px',
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#5558e3';
+              e.currentTarget.style.background = '#333333';
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = '#6366f1';
+              e.currentTarget.style.background = '#1a1a1a';
             }}
           >
             <Plus size={18} weight="bold" />
@@ -744,7 +748,7 @@ export default function EmailsTab() {
                   disabled={sending}
                   style={{
                     padding: '10px 20px',
-                    background: sending ? '#9ca3af' : '#6366f1',
+                    background: sending ? '#9ca3af' : '#1a1a1a',
                     color: 'white',
                     border: 'none',
                     borderRadius: '6px',

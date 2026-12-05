@@ -15,6 +15,8 @@ export const users = pgTable('users', {
   city: text('city'),
   dateOfBirth: timestamp('date_of_birth'),
   avatarUrl: text('avatar_url'),
+  accountType: text('account_type').notNull().default('user'), // user, business
+  userState: text('user_state').notNull().default('pending'), // pending, person, business, active
   totalSpent: decimal('total_spent', { precision: 10, scale: 2 }).notNull().default('0'),
   totalSaved: decimal('total_saved', { precision: 10, scale: 2 }).notNull().default('0'),
   transactionCount: integer('transaction_count').notNull().default(0),
@@ -303,21 +305,16 @@ export const perks = pgTable('perks', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
-export const insertPerkSchema = createInsertSchema(perks, {
+export const insertPerkSchema = z.object({
   establishmentId: z.string().uuid(),
   title: z.string().min(3).max(100),
   description: z.string().optional(),
   type: z.enum(['discount', 'cashback', 'points', 'freebie']),
-  value: z.string().or(z.number()),
-  image: z.string().url().optional(),
-  validFrom: z.date().or(z.string()),
-  validUntil: z.date().or(z.string()),
-  maxRedemptions: z.number().optional(),
-}).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-  currentRedemptions: true,
+  value: z.union([z.string(), z.number()]).transform(val => String(val)),
+  image: z.string().optional(),
+  validFrom: z.union([z.date(), z.string(), z.undefined(), z.null()]).optional(),
+  validUntil: z.union([z.date(), z.string(), z.undefined(), z.null()]).optional(),
+  maxRedemptions: z.number().int().positive().optional(),
 });
 
 // ============================================
@@ -347,7 +344,7 @@ export const insertEventSchema = createInsertSchema(events, {
   location: z.string().optional(),
   capacity: z.number().optional(),
   ticketPrice: z.string().or(z.number()).optional(),
-  image: z.string().url().optional(),
+  image: z.string().optional(), // Allow base64 or URL
 }).omit({
   id: true,
   createdAt: true,
@@ -484,6 +481,153 @@ export const campaigns = pgTable('campaigns', {
   status: text('status').notNull().default('draft'), // draft, scheduled, sent
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// ============================================
+// BEACON DEVICES (BLE Beacons para proximidad)
+// ============================================
+export const beaconDevices = pgTable('beacon_devices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  establishmentId: uuid('establishment_id').notNull().references(() => establishments.id, { onDelete: 'cascade' }),
+  
+  // Device Identification
+  deviceName: text('device_name').notNull(),
+  deviceModel: text('device_model').notNull().default('Minew MBM01'),
+  serialNumber: text('serial_number').notNull(),
+  macAddress: text('mac_address'),
+  beaconUUID: text('beacon_uuid'),
+  majorId: integer('major_id'),
+  minorId: integer('minor_id'),
+  
+  // Location Configuration
+  establishmentType: text('establishment_type').notNull(), // restaurant, cafe, bar, store, mall, etc.
+  businessLocation: text('business_location').notNull(),
+  businessLocationId: uuid('business_location_id'),
+  installationArea: text('installation_area').notNull(), // main entrance, reception, etc.
+  floor: text('floor'), // ground floor, first floor, etc.
+  areaDescription: text('area_description'),
+  
+  // Shopping Mall specific
+  isMallLocation: boolean('is_mall_location').notNull().default(false),
+  mallName: text('mall_name'),
+  storeName: text('store_name'),
+  storeUnit: text('store_unit'),
+  isCommonArea: boolean('is_common_area').notNull().default(false),
+  
+  // Detection Range & Coverage
+  detectionRadius: integer('detection_radius').notNull().default(15), // meters
+  detectionSensitivity: text('detection_sensitivity').notNull().default('balanced'), // precise, balanced, extended
+  coveragePurpose: text('coverage_purpose').notNull().default('entrance_detection'),
+  coverageDescription: text('coverage_description'),
+  
+  // Advanced Settings
+  txPower: integer('tx_power'), // Bluetooth transmission power
+  advertisingInterval: integer('advertising_interval'), // milliseconds
+  broadcastMode: text('broadcast_mode'),
+  batteryOptimization: boolean('battery_optimization').notNull().default(true),
+  accelerometerEnabled: boolean('accelerometer_enabled').notNull().default(false),
+  
+  // Connection Status
+  connectionStatus: text('connection_status').notNull().default('not_configured'), // connected, pending, offline, not_configured
+  connectionMethod: text('connection_method').notNull().default('manual'), // automatic, manual
+  lastConnectedAt: timestamp('last_connected_at'),
+  
+  // Customer Targeting & Segmentation
+  targetedSegments: text('targeted_segments').notNull().default('[]'), // JSON array
+  
+  // Proximity Triggers
+  triggerType: text('trigger_type').notNull().default('entering'), // entering, dwell, returning, leaving, re_entering
+  minimumDwellTime: integer('minimum_dwell_time').notNull().default(0), // seconds
+  repeatInteraction: text('repeat_interaction').notNull().default('once_per_visit'), // once_per_visit, once_per_day, custom
+  customRepeatInterval: integer('custom_repeat_interval'), // minutes
+  
+  // Marketing Experience
+  experienceType: text('experience_type').notNull().default('welcome_message'),
+  linkedCampaignId: uuid('linked_campaign_id').references(() => campaigns.id),
+  customMessage: text('custom_message'),
+  ctaButtonText: text('cta_button_text'),
+  
+  // Smart Engagement Rules
+  enableFirstVisitWelcome: boolean('enable_first_visit_welcome').notNull().default(true),
+  enableReturningCustomerRecognition: boolean('enable_returning_customer_recognition').notNull().default(true),
+  enableWinBackCampaigns: boolean('enable_win_back_campaigns').notNull().default(false),
+  winBackThresholdDays: integer('win_back_threshold_days').default(14),
+  
+  // Frequency Limits
+  maxInteractionsPerUserPerDay: integer('max_interactions_per_user_per_day'),
+  maxNotificationsPerUserPerWeek: integer('max_notifications_per_user_per_week'),
+  
+  // Quiet Hours
+  enableQuietHours: boolean('enable_quiet_hours').notNull().default(false),
+  quietHoursStart: text('quiet_hours_start'), // HH:mm format
+  quietHoursEnd: text('quiet_hours_end'), // HH:mm format
+  
+  // Business Operating Hours
+  useBusinessHours: boolean('use_business_hours').notNull().default(true),
+  businessHoursJson: text('business_hours_json'), // JSON string with Mon-Sun schedule
+  
+  // Campaign Priority
+  campaignPriority: text('campaign_priority').notNull().default('normal'), // high, normal, low
+  conflictResolution: text('conflict_resolution').notNull().default('highest_priority'),
+  
+  // Analytics & Data Insights
+  enableVisitAnalytics: boolean('enable_visit_analytics').notNull().default(true),
+  enableDwellTimeAnalytics: boolean('enable_dwell_time_analytics').notNull().default(true),
+  enableReturningCustomerAnalysis: boolean('enable_returning_customer_analysis').notNull().default(true),
+  enableCampaignAttribution: boolean('enable_campaign_attribution').notNull().default(true),
+  enableZoneBasedAnalytics: boolean('enable_zone_based_analytics').notNull().default(false),
+  enableAggregatedTrafficReports: boolean('enable_aggregated_traffic_reports').notNull().default(true),
+  
+  // Privacy & Permissions
+  respectNotificationPreferences: boolean('respect_notification_preferences').notNull().default(true),
+  requireExplicitConsent: boolean('require_explicit_consent').notNull().default(true),
+  
+  // Admin Management Fields
+  adminStatus: text('admin_status').notNull().default('pending'), // pending, active, rejected, updating
+  hasPendingUpdate: boolean('has_pending_update').notNull().default(false),
+  pendingUpdateData: text('pending_update_data'), // JSON string with proposed changes
+  updateRequestedAt: timestamp('update_requested_at'),
+  updateApprovedAt: timestamp('update_approved_at'),
+  updateApprovedBy: uuid('update_approved_by').references(() => admins.id),
+  adminNotes: text('admin_notes'),
+  rejectionReason: text('rejection_reason'),
+  
+  // Field Locks (JSON object with field names as keys and lock reasons as values)
+  lockedFields: text('locked_fields').default('{}'), // JSON: { "detectionRadius": "Security reasons", ... }
+  
+  // Status & Metadata
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const insertBeaconDeviceSchema = createInsertSchema(beaconDevices, {
+  establishmentId: z.string().uuid(),
+  deviceName: z.string().min(3).max(100),
+  deviceModel: z.string(),
+  serialNumber: z.string().min(5),
+  establishmentType: z.string(),
+  businessLocation: z.string(),
+  installationArea: z.string(),
+  detectionRadius: z.number().min(1).max(600),
+  detectionSensitivity: z.enum(['precise', 'balanced', 'extended']),
+  coveragePurpose: z.string(),
+  connectionStatus: z.enum(['connected', 'pending', 'offline', 'not_configured']),
+  connectionMethod: z.enum(['automatic', 'manual']),
+  triggerType: z.enum(['entering', 'dwell', 'returning', 'leaving', 're_entering']),
+  minimumDwellTime: z.number().min(0),
+  repeatInteraction: z.string(),
+  experienceType: z.string(),
+  campaignPriority: z.enum(['high', 'normal', 'low']),
+  adminStatus: z.enum(['pending', 'active', 'rejected', 'updating']).optional(),
+}).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  lastConnectedAt: true,
+  updateRequestedAt: true,
+  updateApprovedAt: true,
+  updateApprovedBy: true,
 });
 
 // ============================================

@@ -8,7 +8,6 @@ export default function Register() {
     fullName: '',
     email: '',
     password: '',
-    phone: '',
     address: '',
     city: '',
   });
@@ -31,7 +30,8 @@ export default function Register() {
       return res.json();
     },
     onSuccess: () => {
-      setLocation('/dashboard/user');
+      // Redirect to onboarding instead of dashboard
+      setLocation('/onboarding');
     },
     onError: (error: Error) => {
       setError(error.message);
@@ -225,63 +225,33 @@ export default function Register() {
               }}
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-              <input
-                type="tel"
-                name="phone"
-                value={formData.phone}
-                onChange={handleChange}
-                placeholder="Teléfono"
-                style={{
-                  width: '100%',
-                  padding: '1rem 1.25rem',
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '12px',
-                  color: '#fff',
-                  fontSize: '0.95rem',
-                  outline: 'none',
-                  transition: 'all 0.2s',
-                  fontWeight: 300
-                }}
-                onFocus={(e) => {
-                  e.target.style.borderColor = 'rgba(255,255,255,0.2)';
-                  e.target.style.background = 'rgba(255,255,255,0.08)';
-                }}
-                onBlur={(e) => {
-                  e.target.style.borderColor = 'rgba(255,255,255,0.1)';
-                  e.target.style.background = 'rgba(255,255,255,0.05)';
-                }}
-              />
-
-              <input
-                type="text"
-                name="city"
-                value={formData.city}
-                onChange={handleChange}
-                placeholder="Ciudad"
-                style={{
-                  width: '100%',
-                  padding: '1rem 1.25rem',
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '12px',
-                  color: '#fff',
-                  fontSize: '0.95rem',
-                  outline: 'none',
-                  transition: 'all 0.2s',
-                  fontWeight: 300
-                }}
-                onFocus={(e) => {
-                  e.target.style.borderColor = 'rgba(255,255,255,0.2)';
-                  e.target.style.background = 'rgba(255,255,255,0.08)';
-                }}
-                onBlur={(e) => {
-                  e.target.style.borderColor = 'rgba(255,255,255,0.1)';
-                  e.target.style.background = 'rgba(255,255,255,0.05)';
-                }}
-              />
-            </div>
+            <input
+              type="text"
+              name="city"
+              value={formData.city}
+              onChange={handleChange}
+              placeholder="Ciudad"
+              style={{
+                width: '100%',
+                padding: '1rem 1.25rem',
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: '12px',
+                color: '#fff',
+                fontSize: '0.95rem',
+                outline: 'none',
+                transition: 'all 0.2s',
+                fontWeight: 300
+              }}
+              onFocus={(e) => {
+                e.target.style.borderColor = 'rgba(255,255,255,0.2)';
+                e.target.style.background = 'rgba(255,255,255,0.08)';
+              }}
+              onBlur={(e) => {
+                e.target.style.borderColor = 'rgba(255,255,255,0.1)';
+                e.target.style.background = 'rgba(255,255,255,0.05)';
+              }}
+            />
 
             <input
               type="text"
